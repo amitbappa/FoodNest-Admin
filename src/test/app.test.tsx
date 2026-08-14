@@ -1,0 +1,99 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { App } from '../App'
+
+const dashboard = { totalOrders: 8, totalRevenue: 1000, pendingPayments: 1, createdOrders: 2, confirmedOrders: 1, shippedOrders: 1, deliveredOrders: 3, cancelledOrders: 1, activeStores: 4, unavailableProducts: 5, lowStockProducts: 6 }
+const json = (value: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } }))
+
+beforeEach(() => { window.history.replaceState({}, '', '/'); vi.restoreAllMocks() })
+
+describe('FoodNest Admin foundation', () => {
+  it('redirects an unauthenticated visitor to login', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => json({ message: 'Unauthorized' }, 401))
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Operator sign in' })).toBeVisible()
+  })
+
+  it('validates and submits login without persisting credentials', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input)
+      if (url.endsWith('/me')) return json({ message: 'Unauthorized' }, 401)
+      if (url.endsWith('/csrf')) return json({ headerName: 'X-CSRF-TOKEN', token: 'csrf-only' })
+      if (url.endsWith('/login')) {
+        expect(init?.credentials).toBe('include')
+        expect(new Headers(init?.headers).get('X-CSRF-TOKEN')).toBe('csrf-only')
+        return json({ email: 'admin@example.com', role: 'ADMIN' })
+      }
+      return json(dashboard)
+    })
+    render(<App />)
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Email'), 'admin@example.com')
+    await user.type(screen.getByLabelText('Password'), 'SecretPassword123')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByText('Created orders')).toBeVisible()
+    expect(fetchMock).toHaveBeenCalled()
+    expect(localStorage.length).toBe(0)
+    expect(sessionStorage.length).toBe(0)
+  })
+
+  it('shows a generic login failure and clears password', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => String(input).endsWith('/csrf')
+      ? json({ headerName: 'X-CSRF-TOKEN', token: 'csrf' }) : json({ message: 'Invalid email or password' }, 401))
+    render(<App />)
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Email'), 'user@example.com')
+    const password = screen.getByLabelText('Password')
+    await user.type(password, 'WrongPassword123')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to sign in')
+    expect(password).toHaveValue('')
+  })
+
+  it('restores a session and renders dashboard values', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => String(input).endsWith('/dashboard')
+      ? json(dashboard) : json({ email: 'admin@example.com', role: 'ADMIN' }))
+    render(<App />)
+    expect(await screen.findByText('admin@example.com')).toBeVisible()
+    expect(await screen.findByText('6')).toBeVisible()
+  })
+
+  it('logs out and returns to login', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url.endsWith('/dashboard')) return json(dashboard)
+      if (url.endsWith('/csrf')) return json({ headerName: 'X-CSRF-TOKEN', token: 'csrf' })
+      if (url.endsWith('/logout')) return Promise.resolve(new Response(null, { status: 204 }))
+      return json({ email: 'admin@example.com', role: 'ADMIN' })
+    })
+    render(<App />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Logout' }))
+    expect(await screen.findByRole('heading', { name: 'Operator sign in' })).toBeVisible()
+  })
+
+  it('routes a 403 response to Forbidden', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => json({ message: 'Forbidden' }, 403))
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeVisible()
+  })
+
+  it('clears session when a dashboard request returns 401', async () => {
+    let calls = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+      calls += 1
+      return calls === 1 ? json({ email: 'admin@example.com', role: 'ADMIN' }) : json({ message: 'Unauthorized' }, 401)
+    })
+    render(<App />)
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Operator sign in' })).toBeVisible())
+  })
+
+  it('protects catalog and order placeholder routes', async () => {
+    window.history.replaceState({}, '', '/stores')
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => json({ email: 'admin@example.com', role: 'ADMIN' }))
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Stores' })).toBeVisible()
+    expect(screen.getByText(/coming in E2C/i)).toBeVisible()
+  })
+})
