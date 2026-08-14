@@ -80,6 +80,26 @@ describe('FoodNest Admin foundation', () => {
     await storesApi.update(7, { code: 'FOOD-1', name: 'Food One', type: 'RESTAURANT', description: '', imageUrl: '', active: true, acceptingOrders: true, minimumOrderAmount: 0, deliveryFee: 0, handlingFee: 0, estimatedPreparationMinutes: 10 })
   })
 
+  it('does not expose authenticated routes until restored CSRF initialization completes', async () => {
+    let releaseCsrf!: () => void
+    const csrfReady = new Promise<void>((resolve) => { releaseCsrf = resolve })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/csrf')) {
+        await csrfReady
+        return json({ headerName: 'X-XSRF-TOKEN', token: 'restored-csrf' })
+      }
+      if (url.endsWith('/dashboard')) return json(dashboard)
+      return json({ email: 'admin@example.com', role: 'ADMIN' })
+    })
+
+    render(<App />)
+    expect(await screen.findByText('Restoring secure session…')).toBeVisible()
+    expect(screen.queryByText('admin@example.com')).not.toBeInTheDocument()
+    releaseCsrf()
+    expect(await screen.findByText('admin@example.com')).toBeVisible()
+  })
+
   it('logs out and returns to login', async () => {
     let csrfCalls = 0
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
