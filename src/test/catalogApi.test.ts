@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { categoriesApi, productsApi, storesApi, variantsApi } from '../api/catalogApi'
+import { clearCsrfToken } from '../api/client'
 
 const ok = (body: unknown = {}) => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }))
 const noContent = () => Promise.resolve(new Response(null, { status: 204 }))
 
 beforeEach(() => {
+  clearCsrfToken()
   vi.restoreAllMocks()
   vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
     if (String(input).endsWith('/csrf')) return ok({ headerName: 'X-CSRF-TOKEN', token: 'catalog-csrf' })

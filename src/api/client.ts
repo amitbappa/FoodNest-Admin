@@ -4,7 +4,8 @@ export class ApiError extends Error {
   }
 }
 
-type ErrorListener = (status: 401 | 403) => void
+interface AuthorizationFailure { status: 401 | 403; mutating: boolean }
+type ErrorListener = (failure: AuthorizationFailure) => void
 let errorListener: ErrorListener | undefined
 let csrfHeader = 'X-CSRF-TOKEN'
 let csrfToken: string | undefined
@@ -24,6 +25,11 @@ async function ensureCsrf(): Promise<void> {
   csrfToken = data.token
 }
 
+export async function refreshCsrfToken(): Promise<void> {
+  clearCsrfToken()
+  await ensureCsrf()
+}
+
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase()
   const mutating = !['GET', 'HEAD', 'OPTIONS'].includes(method)
@@ -35,7 +41,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
 
   const response = await fetch(path, { ...init, headers, credentials: 'include' })
   if (response.status === 401 || response.status === 403) {
-    errorListener?.(response.status)
+    errorListener?.({ status: response.status, mutating })
   }
   if (!response.ok) {
     let message = 'Request failed'
