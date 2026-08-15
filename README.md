@@ -30,4 +30,17 @@ Production should serve the frontend and `/api` through one approved HTTPS origi
 - `npm run lint` — static checks
 - `npm run build` — TypeScript and production bundle
 
-Stores, Categories, Products and Variants CRUD is deferred to E2C. Detailed Order operations are deferred to E2E.
+## Catalog operations
+
+The authenticated catalog workspace provides bounded, server-paginated management for:
+
+- Stores, including type/channel visibility, fees, active state, and accepting-orders state
+- Store-scoped Categories, display ordering, and deactivation
+- Products, including type, default price, inventory, active/available state, and low-stock filtering
+- Product Variants, including SKU, sell quantity/unit, INR price, stock, default selection, active/available state, and deactivation
+
+Images remain URL-based. Forms accept HTTPS or root-relative image paths and render previews without raw HTML. Deactivation is used instead of destructive catalog deletion. All writes continue through the centralized cookie/CSRF API client and are authorized by the backend's `ADMIN` role.
+
+For a clean environment, provision the first ADMIN through the backend bootstrap, then create Stores before their Categories and Products. Product creation also establishes the backend-defined default variant; additional variants are managed from the Products page. Food and Market-family types are sent exactly as the backend enums define them.
+
+Detailed Order operations are deferred to E2E. Image upload/storage, product add-ons, store schedules, bulk import, COD, and payment work are outside E2C.

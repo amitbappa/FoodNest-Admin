@@ -6,6 +6,9 @@ import { ForbiddenPage } from './pages/ForbiddenPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
+import { StoresPage } from './pages/StoresPage'
+import { CategoriesPage } from './pages/CategoriesPage'
+import { ProductsPage } from './pages/ProductsPage'
 import { ProtectedRoute } from './routes/ProtectedRoute'
 
 export function App() {
@@ -14,9 +17,9 @@ export function App() {
     <Route path="/forbidden" element={<ForbiddenPage />} />
     <Route element={<ProtectedRoute />}><Route element={<AdminLayout />}>
       <Route index element={<DashboardPage />} />
-      <Route path="stores" element={<PlaceholderPage title="Stores" phase="E2C" />} />
-      <Route path="categories" element={<PlaceholderPage title="Categories" phase="E2C" />} />
-      <Route path="products" element={<PlaceholderPage title="Products" phase="E2C" />} />
+      <Route path="stores" element={<StoresPage />} />
+      <Route path="categories" element={<CategoriesPage />} />
+      <Route path="products" element={<ProductsPage />} />
       <Route path="orders" element={<PlaceholderPage title="Orders" phase="E2E" />} />
     </Route></Route>
     <Route path="*" element={<NotFoundPage />} />

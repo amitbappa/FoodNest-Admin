@@ -25,12 +25,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    setAuthorizationErrorListener((status) => {
+    setAuthorizationErrorListener(({ status, mutating }) => {
+      if (status === 403 && mutating) return
       reset()
       setForbidden(status === 403)
     })
     void adminApi.session()
-      .then((value) => { setSession(value); setForbidden(false) })
+      .then(async (value) => {
+        await adminApi.refreshCsrf()
+        setSession(value)
+        setForbidden(false)
+      })
       .catch((error: unknown) => {
         if (!(error instanceof ApiError && (error.status === 401 || error.status === 403))) throw error
       })
@@ -44,11 +49,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     forbidden,
     login: async (email, password) => {
       const value = await adminApi.login(email, password)
+      await adminApi.refreshCsrf()
       setSession(value)
       setForbidden(false)
     },
     logout: async () => {
-      try { await adminApi.logout() } finally { reset(); setForbidden(false) }
+      await adminApi.logout()
+      reset()
+      setForbidden(false)
     },
   }), [session, restoring, forbidden, reset])
 
