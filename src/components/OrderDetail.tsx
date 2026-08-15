@@ -1,0 +1,62 @@
+import { useState } from 'react'
+import { ordersApi } from '../api/ordersApi'
+import type { AdminOrderDetail as OrderDetailType } from '../types/orders'
+import { labelEnum, money } from '../utils/format'
+import { Feedback } from './Feedback'
+import { Modal } from './Modal'
+
+function dateTime(value: string | null) {
+  return value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—'
+}
+
+function ShipForm({ orderId, onClose, onDone }: { orderId: number; onClose(): void; onDone(): void }) {
+  const [carrier, setCarrier] = useState(''); const [saving, setSaving] = useState(false); const [error, setError] = useState('')
+  return <Modal title="Ship order" onClose={onClose}><form onSubmit={(event) => { event.preventDefault(); if (saving || !carrier.trim()) return; setSaving(true); setError(''); void ordersApi.ship(orderId, carrier.trim()).then(onDone).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Order could not be shipped')).finally(() => setSaving(false)) }}>
+    <div className="field"><label htmlFor="shipment-carrier">Carrier *</label><input id="shipment-carrier" required maxLength={255} value={carrier} onChange={(event) => setCarrier(event.target.value)} /></div>
+    <p className="optional">FoodNest generates the tracking number on the backend.</p>
+    {error && <Feedback message={error} kind="error" />}
+    <div className="form-actions"><button type="button" className="secondary" onClick={onClose}>Cancel</button><button disabled={saving || !carrier.trim()}>{saving ? 'Shipping…' : 'Ship Order'}</button></div>
+  </form></Modal>
+}
+
+export function OrderDetail({ order, onClose, onChanged }: { order: OrderDetailType; onClose(): void; onChanged(message: string): void }) {
+  const [submitting, setSubmitting] = useState<'cancel' | 'deliver' | null>(null); const [shipping, setShipping] = useState(false); const [error, setError] = useState('')
+  const successfulPayment = order.paymentStatus === 'SUCCESS'
+  const canCancel = (order.status === 'CREATED' || order.status === 'CONFIRMED') && !successfulPayment
+  const canShip = order.status === 'CONFIRMED' && order.shipmentId == null
+  const canDeliver = order.status === 'SHIPPED' && order.shipmentId != null
+  const act = async (action: 'cancel' | 'deliver') => {
+    if (submitting) return
+    const prompt = action === 'cancel' ? `Cancel order ${order.orderNumber}? Inventory will be restored.` : `Mark order ${order.orderNumber} delivered? This is terminal.`
+    if (!window.confirm(prompt)) return
+    setSubmitting(action); setError('')
+    try { if (action === 'cancel') await ordersApi.cancel(order.id); else await ordersApi.deliver(order.id); onChanged(action === 'cancel' ? 'Order cancelled.' : 'Order delivered.') }
+    catch (failure) { setError(failure instanceof Error ? failure.message : `Order ${action} failed`) }
+    finally { setSubmitting(null) }
+  }
+  const address = order.shippingAddress
+  return <Modal title={`Order ${order.orderNumber}`} onClose={onClose}>
+    {error && <Feedback message={error} kind="error" />}
+    <div className="order-actions" aria-label="Order actions">
+      {canCancel && <button className="danger" disabled={submitting != null} onClick={() => void act('cancel')}>{submitting === 'cancel' ? 'Cancelling…' : 'Cancel Order'}</button>}
+      {successfulPayment && (order.status === 'CREATED' || order.status === 'CONFIRMED') && <span className="operation-note">Cancellation unavailable: successful payments require refund support.</span>}
+      {canShip && <button disabled={submitting != null} onClick={() => setShipping(true)}>Ship Order</button>}
+      {canDeliver && <button disabled={submitting != null} onClick={() => void act('deliver')}>{submitting === 'deliver' ? 'Delivering…' : 'Mark Delivered'}</button>}
+    </div>
+
+    <section className="detail-grid">
+      <div><h3>Order</h3><dl><dt>ID</dt><dd>{order.id}</dd><dt>Status</dt><dd>{labelEnum(order.status)}</dd><dt>Channel</dt><dd>{order.channel}</dd><dt>Created</dt><dd>{dateTime(order.createdAt)}</dd><dt>Updated</dt><dd>{dateTime(order.updatedAt)}</dd><dt>Preparation</dt><dd>{order.estimatedPreparationMinutes} minutes</dd></dl></div>
+      <div><h3>Store</h3><dl><dt>Name</dt><dd>{order.storeName ?? 'Retained store snapshot unavailable'}</dd><dt>Store ID</dt><dd>{order.storeId ?? '—'}</dd><dt>Type</dt><dd>{order.storeType ? labelEnum(order.storeType) : '—'}</dd></dl></div>
+      <div><h3>Fulfillment customer</h3>{address ? <address>{address.fullName}<br />{address.phone}<br />{address.addressLine1}{address.addressLine2 && <><br />{address.addressLine2}</>}<br />{address.city}, {address.state} {address.postalCode}<br />{address.country}</address> : <p className="redacted">Customer fulfillment identity redacted or unavailable.</p>}<p><strong>Instructions:</strong> {order.deliveryInstructions ?? '—'}</p></div>
+      <div><h3>Payment — read only</h3><dl><dt>Method</dt><dd>{order.paymentMethod ? labelEnum(order.paymentMethod) : 'No payment record'}</dd><dt>Status</dt><dd>{order.paymentStatus ? labelEnum(order.paymentStatus) : '—'}</dd><dt>Amount</dt><dd>{order.paymentAmount == null ? '—' : `${money(order.paymentAmount)} ${order.paymentCurrency ?? ''}`}</dd></dl></div>
+      <div><h3>Shipment</h3><dl><dt>Carrier</dt><dd>{order.shipmentCarrier ?? '—'}</dd><dt>Tracking</dt><dd>{order.shipmentTrackingNumber ?? '—'}</dd><dt>Shipped</dt><dd>{dateTime(order.shippedAt)}</dd><dt>Delivered</dt><dd>{dateTime(order.deliveredAt)}</dd></dl></div>
+    </section>
+
+    <h3>Items</h3><div className="table-wrap"><table><thead><tr><th>Product</th><th>Variant</th><th>Quantity</th><th>Unit price</th><th>Options</th><th>Line total</th></tr></thead><tbody>{order.items.map((item, index) => <tr key={`${item.productId ?? 'snapshot'}-${item.variantId ?? index}`}><td>{item.productName}</td><td>{item.variantName ?? '—'}</td><td>{item.quantity}{item.quantityValue != null && item.unitType ? <small>{item.quantityValue} {labelEnum(item.unitType)}</small> : null}</td><td>{money(item.unitPrice)}</td><td>{item.optionTotal ? money(item.optionTotal) : '—'}<small>{item.selectedOptionsSnapshot && item.selectedOptionsSnapshot !== '[]' ? item.selectedOptionsSnapshot : 'No selected options'}</small></td><td>{money(item.lineTotal)}</td></tr>)}</tbody></table></div>
+
+    <section className="totals" aria-label="Order totals"><dl><dt>Item total</dt><dd>{money(order.itemTotal)}</dd><dt>Option total</dt><dd>{money(order.optionTotal)}</dd><dt>Delivery fee</dt><dd>{money(order.deliveryFee)}</dd><dt>Handling fee</dt><dd>{money(order.handlingFee)}</dd><dt>Tax</dt><dd>{money(order.tax)}</dd><dt>Discount</dt><dd>−{money(order.discount)}</dd><dt>Total</dt><dd>{money(order.totalAmount)}</dd><dt>Payable</dt><dd><strong>{money(order.payableAmount)}</strong></dd></dl></section>
+
+    <h3>Status history</h3>{order.statusHistory.length ? <ol className="timeline">{order.statusHistory.map((entry, index) => <li key={`${entry.status}-${entry.createdAt}-${index}`}><strong>{labelEnum(entry.status)}</strong><time>{dateTime(entry.createdAt)}</time></li>)}</ol> : <p className="empty">No status history recorded.</p>}
+    {shipping && <ShipForm orderId={order.id} onClose={() => setShipping(false)} onDone={() => { setShipping(false); onChanged('Order shipped.') }} />}
+  </Modal>
+}

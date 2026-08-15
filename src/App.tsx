@@ -5,10 +5,10 @@ import { DashboardPage } from './pages/DashboardPage'
 import { ForbiddenPage } from './pages/ForbiddenPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
-import { PlaceholderPage } from './pages/PlaceholderPage'
 import { StoresPage } from './pages/StoresPage'
 import { CategoriesPage } from './pages/CategoriesPage'
 import { ProductsPage } from './pages/ProductsPage'
+import { OrdersPage } from './pages/OrdersPage'
 import { ProtectedRoute } from './routes/ProtectedRoute'
 
 export function App() {
@@ -20,7 +20,7 @@ export function App() {
       <Route path="stores" element={<StoresPage />} />
       <Route path="categories" element={<CategoriesPage />} />
       <Route path="products" element={<ProductsPage />} />
-      <Route path="orders" element={<PlaceholderPage title="Orders" phase="E2E" />} />
+      <Route path="orders" element={<OrdersPage />} />
     </Route></Route>
     <Route path="*" element={<NotFoundPage />} />
   </Routes></AuthProvider></BrowserRouter>

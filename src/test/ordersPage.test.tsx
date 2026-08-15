@@ -1,0 +1,68 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { OrdersPage } from '../pages/OrdersPage'
+import type { AdminOrderDetail, AdminOrderSummary } from '../types/orders'
+
+const mocks = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn(), cancel: vi.fn(), ship: vi.fn(), deliver: vi.fn(), stores: vi.fn() }))
+vi.mock('../api/ordersApi', () => ({ ordersApi: { list: mocks.list, detail: mocks.detail, cancel: mocks.cancel, ship: mocks.ship, deliver: mocks.deliver } }))
+vi.mock('../api/catalogApi', () => ({ storesApi: { list: mocks.stores } }))
+
+const summary: AdminOrderSummary = { id: 7, orderNumber: 'ORD-700', status: 'CREATED', channel: 'FOOD', storeId: 3, storeName: 'Green Kitchen', storeType: 'RESTAURANT', customerName: 'QA Customer', createdAt: '2026-08-15T10:00:00', totalAmount: 210, payableAmount: 210, paymentMethod: 'SANDBOX', paymentStatus: 'PENDING', paymentCurrency: 'INR', paymentAmount: 210 }
+const detail: AdminOrderDetail = { ...summary, orderType: 'FOOD_ORDER', updatedAt: '2026-08-15T10:05:00', itemTotal: 180, optionTotal: 10, deliveryFee: 10, handlingFee: 5, tax: 5, discount: 0, shippingAddress: { fullName: 'QA Customer', phone: '9000000000', addressLine1: 'QA Street', addressLine2: null, city: 'Mumbai', state: 'MH', postalCode: '400001', country: 'India' }, deliveryInstructions: 'Ring bell', estimatedPreparationMinutes: 25, items: [{ productId: 2, variantId: 4, productName: 'Paneer Meal', variantName: 'Regular', imageUrl: null, quantity: 1, quantityValue: 1, unitType: 'PORTION', unitPrice: 180, optionTotal: 10, lineTotal: 190, selectedOptionsSnapshot: '["Spicy"]' }], statusHistory: [{ status: 'CREATED', createdAt: '2026-08-15T10:00:00' }], shipmentId: null, shipmentCarrier: null, shipmentTrackingNumber: null, shippedAt: null, deliveredAt: null, paymentId: 5 }
+const page = (content: AdminOrderSummary[], totalPages = 1) => ({ content, number: 0, size: 20, totalElements: content.length, totalPages })
+const store = { id: 3, name: 'Green Kitchen', code: 'GREEN', type: 'RESTAURANT', orderChannel: 'FOOD', description: '', imageUrl: '', active: true, acceptingOrders: true, minimumOrderAmount: 0, deliveryFee: 0, handlingFee: 0, estimatedPreparationMinutes: 20, createdAt: '', updatedAt: '' }
+
+beforeEach(() => {
+  Object.values(mocks).forEach((mock) => mock.mockReset())
+  mocks.list.mockResolvedValue(page([summary])); mocks.detail.mockResolvedValue(detail); mocks.stores.mockResolvedValue({ ...page([]), content: [store] })
+  mocks.cancel.mockResolvedValue(undefined); mocks.ship.mockResolvedValue(undefined); mocks.deliver.mockResolvedValue(undefined)
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+})
+
+describe('Platform Admin Orders', () => {
+  it('renders bounded order summaries, retained customer, payment and no unsafe controls', async () => {
+    render(<MemoryRouter><OrdersPage /></MemoryRouter>)
+    expect(await screen.findByText('ORD-700')).toBeVisible(); expect(screen.getByText('QA Customer')).toBeVisible(); expect(screen.getByText('Pending')).toBeVisible(); expect(screen.getByText(/Sandbox/)).toBeVisible()
+    expect(screen.queryByRole('combobox', { name: /change status/i })).not.toBeInTheDocument(); expect(screen.queryByRole('button', { name: /confirm order/i })).not.toBeInTheDocument(); expect(screen.queryByRole('button', { name: /payment success/i })).not.toBeInTheDocument()
+  })
+
+  it('applies status, channel, Store, search and pagination filters', async () => {
+    mocks.list.mockResolvedValue(page([summary], 2)); render(<MemoryRouter><OrdersPage /></MemoryRouter>); const user = userEvent.setup(); await screen.findByText('ORD-700')
+    await user.selectOptions(screen.getByLabelText('Order status'), 'CREATED'); await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'CREATED' })))
+    await user.selectOptions(screen.getByLabelText('Order channel'), 'FOOD'); await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ channel: 'FOOD' })))
+    await user.selectOptions(screen.getByLabelText('Order store'), '3'); await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ storeId: 3 })))
+    await user.type(screen.getByLabelText('Order number'), 'GREEN'); await user.click(screen.getByRole('button', { name: 'Search' })); await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ orderNumber: 'GREEN' })))
+    await user.click(screen.getByRole('button', { name: 'Next' })); await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 })))
+  })
+
+  it('shows empty and API error states', async () => {
+    mocks.list.mockResolvedValueOnce(page([])); const rendered = render(<MemoryRouter><OrdersPage /></MemoryRouter>); expect(await screen.findByText('No orders match these filters.')).toBeVisible(); rendered.unmount()
+    mocks.list.mockRejectedValueOnce(new Error('Orders unavailable')); render(<MemoryRouter><OrdersPage /></MemoryRouter>); expect(await screen.findByRole('alert')).toHaveTextContent('Orders unavailable')
+  })
+
+  it('renders detail, items, authoritative totals, payment, shipment and history', async () => {
+    render(<MemoryRouter><OrdersPage /></MemoryRouter>); await userEvent.click(await screen.findByRole('button', { name: 'View' })); const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Paneer Meal')).toBeVisible(); expect(within(dialog).getByText('Ring bell')).toBeVisible(); expect(within(dialog).getByText('Payment — read only')).toBeVisible(); expect(within(dialog).getByText('Status history')).toBeVisible(); expect(within(dialog).getAllByText('₹210.00')).toHaveLength(2); expect(within(dialog).queryByText('No payment record')).not.toBeInTheDocument()
+  })
+
+  it('confirms safe cancellation, reports backend failure, and disables duplicate submission', async () => {
+    let resolve!: () => void; mocks.cancel.mockReturnValueOnce(new Promise<void>((done) => { resolve = done }))
+    render(<MemoryRouter><OrdersPage /></MemoryRouter>); const user = userEvent.setup(); await user.click(await screen.findByRole('button', { name: 'View' })); const cancel = await screen.findByRole('button', { name: 'Cancel Order' }); await user.click(cancel)
+    expect(window.confirm).toHaveBeenCalled(); expect(screen.getByRole('button', { name: 'Cancelling…' })).toBeDisabled(); expect(mocks.cancel).toHaveBeenCalledTimes(1); resolve(); await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    mocks.detail.mockResolvedValue(detail); mocks.cancel.mockRejectedValueOnce(new Error('Paid orders cannot be cancelled')); await user.click(await screen.findByRole('button', { name: 'View' })); await user.click(await screen.findByRole('button', { name: 'Cancel Order' })); expect(await screen.findByRole('alert')).toHaveTextContent('Paid orders cannot be cancelled')
+  })
+
+  it('ships only through carrier input and backend-generated tracking lifecycle', async () => {
+    mocks.detail.mockResolvedValue({ ...detail, status: 'CONFIRMED' }); render(<MemoryRouter><OrdersPage /></MemoryRouter>); const user = userEvent.setup(); await user.click(await screen.findByRole('button', { name: 'View' })); await user.click(await screen.findByRole('button', { name: 'Ship Order' })); await user.type(screen.getByLabelText('Carrier *'), 'FoodNest Delivery'); const dialogs = screen.getAllByRole('dialog'); await user.click(within(dialogs.at(-1) as HTMLElement).getByRole('button', { name: 'Ship Order' })); await waitFor(() => expect(mocks.ship).toHaveBeenCalledWith(7, 'FoodNest Delivery'))
+  })
+
+  it('delivers only a shipped order with Shipment data and requires confirmation', async () => {
+    mocks.detail.mockResolvedValue({ ...detail, status: 'SHIPPED', shipmentId: 9, shipmentCarrier: 'FoodNest Delivery', shipmentTrackingNumber: 'TRK-9', shippedAt: '2026-08-15T11:00:00' }); render(<MemoryRouter><OrdersPage /></MemoryRouter>); const user = userEvent.setup(); await user.click(await screen.findByRole('button', { name: 'View' })); await user.click(await screen.findByRole('button', { name: 'Mark Delivered' })); await waitFor(() => expect(mocks.deliver).toHaveBeenCalledWith(7)); expect(window.confirm).toHaveBeenCalled()
+  })
+
+  it('gracefully presents detached/redacted fulfillment identity', async () => {
+    mocks.list.mockResolvedValue(page([{ ...summary, customerName: null, status: 'DELIVERED' }])); mocks.detail.mockResolvedValue({ ...detail, status: 'DELIVERED', customerName: null, shippingAddress: null, deliveryInstructions: null }); render(<MemoryRouter><OrdersPage /></MemoryRouter>); expect(await screen.findByText('Redacted')).toBeVisible(); await userEvent.click(screen.getByRole('button', { name: 'View' })); expect(await screen.findByText('Customer fulfillment identity redacted or unavailable.')).toBeVisible()
+  })
+})

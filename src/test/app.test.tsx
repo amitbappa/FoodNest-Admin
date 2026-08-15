@@ -228,11 +228,11 @@ describe('FoodNest Admin foundation', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Operator sign in' })).toBeVisible())
   })
 
-  it('protects the deferred order placeholder route', async () => {
+  it('protects the Platform Admin Orders route', async () => {
     window.history.replaceState({}, '', '/orders')
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => json({ email: 'admin@example.com', role: 'ADMIN' }))
     render(<App />)
     expect(await screen.findByRole('heading', { name: 'Orders' })).toBeVisible()
-    expect(screen.getByText(/coming in E2E/i)).toBeVisible()
+    expect(screen.getByText(/platform-wide transaction and fulfillment oversight/i)).toBeVisible()
   })
 })
