@@ -37,6 +37,17 @@ describe('Platform Admin Orders', () => {
     await user.click(screen.getByRole('button', { name: 'Next' })); await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 })))
   })
 
+  it('converts date-only filters to complete backend timestamps and resets them', async () => {
+    render(<MemoryRouter><OrdersPage /></MemoryRouter>); const user = userEvent.setup(); await screen.findByText('ORD-700')
+    await user.clear(screen.getByLabelText('Created from')); await user.type(screen.getByLabelText('Created from'), '2026-08-01')
+    await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ createdFrom: '2026-08-01T00:00:00', createdTo: undefined })))
+    await user.clear(screen.getByLabelText('Created to')); await user.type(screen.getByLabelText('Created to'), '2026-08-15')
+    await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ createdFrom: '2026-08-01T00:00:00', createdTo: '2026-08-15T23:59:59.999999999' })))
+    await user.click(screen.getByRole('button', { name: 'Reset filters' }))
+    await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ createdFrom: undefined, createdTo: undefined })))
+    expect(screen.getByLabelText('Created from')).toHaveValue(''); expect(screen.getByLabelText('Created to')).toHaveValue('')
+  })
+
   it('shows empty and API error states', async () => {
     mocks.list.mockResolvedValueOnce(page([])); const rendered = render(<MemoryRouter><OrdersPage /></MemoryRouter>); expect(await screen.findByText('No orders match these filters.')).toBeVisible(); rendered.unmount()
     mocks.list.mockRejectedValueOnce(new Error('Orders unavailable')); render(<MemoryRouter><OrdersPage /></MemoryRouter>); expect(await screen.findByRole('alert')).toHaveTextContent('Orders unavailable')
