@@ -54,7 +54,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setForbidden(false)
     },
     logout: async () => {
-      try { await adminApi.logout() } finally { reset(); setForbidden(false) }
+      await adminApi.logout()
+      reset()
+      setForbidden(false)
     },
   }), [session, restoring, forbidden, reset])
 

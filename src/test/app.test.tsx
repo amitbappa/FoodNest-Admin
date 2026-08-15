@@ -120,6 +120,83 @@ describe('FoodNest Admin foundation', () => {
     await waitFor(() => expect(csrfCalls).toBe(3))
   })
 
+  it('refreshes CSRF once when logout rejects a stale token', async () => {
+    let csrfCalls = 0
+    let logoutCalls = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input)
+      if (url.endsWith('/csrf')) {
+        csrfCalls += 1
+        return json({ headerName: 'X-XSRF-TOKEN', token: `csrf-${csrfCalls}` })
+      }
+      if (url.endsWith('/logout')) {
+        logoutCalls += 1
+        const token = new Headers(init?.headers).get('X-XSRF-TOKEN')
+        if (logoutCalls === 1) {
+          expect(token).toBe('csrf-1')
+          return json({ message: 'Access Denied' }, 403)
+        }
+        expect(token).toBe('csrf-2')
+        return Promise.resolve(new Response(null, { status: 204 }))
+      }
+      if (url.endsWith('/dashboard')) return json(dashboard)
+      return json({ email: 'admin@example.com', role: 'ADMIN' })
+    })
+
+    render(<App />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Logout' }))
+    expect(await screen.findByRole('heading', { name: 'Operator sign in' })).toBeVisible()
+    expect(logoutCalls).toBe(2)
+    expect(csrfCalls).toBe(2)
+  })
+
+  it('keeps the authenticated UI when server logout fails after one retry', async () => {
+    let logoutCalls = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url.endsWith('/csrf')) return json({ headerName: 'X-XSRF-TOKEN', token: 'current-csrf' })
+      if (url.endsWith('/logout')) {
+        logoutCalls += 1
+        return json({ message: 'Access Denied' }, 403)
+      }
+      if (url.endsWith('/dashboard')) return json(dashboard)
+      return json({ email: 'admin@example.com', role: 'ADMIN' })
+    })
+
+    render(<App />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Logout' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('session is still active')
+    expect(screen.getByText('admin@example.com')).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'Operator sign in' })).not.toBeInTheDocument()
+    expect(logoutCalls).toBe(2)
+  })
+
+  it('does not restore a server-expired session after logout and refresh', async () => {
+    let authenticated = true
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url.endsWith('/csrf')) return json({ headerName: 'X-XSRF-TOKEN', token: 'current-csrf' })
+      if (url.endsWith('/logout')) {
+        authenticated = false
+        return Promise.resolve(new Response(null, { status: 204 }))
+      }
+      if (url.endsWith('/me') && !authenticated) return json({ message: 'Unauthorized' }, 401)
+      if (url.endsWith('/dashboard')) return json(dashboard)
+      return json({ email: 'admin@example.com', role: 'ADMIN' })
+    })
+
+    const first = render(<App />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Logout' }))
+    expect(await screen.findByRole('heading', { name: 'Operator sign in' })).toBeVisible()
+    first.unmount()
+    window.history.replaceState({}, '', '/')
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Operator sign in' })).toBeVisible()
+  })
+
   it('routes a 403 response to Forbidden', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => json({ message: 'Forbidden' }, 403))
     render(<App />)
