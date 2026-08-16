@@ -1,0 +1,60 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { App } from '../App'
+
+const store = { id: 1, code: 'FOOD-1', name: 'Green Kitchen', type: 'RESTAURANT', channel: 'FOOD', active: true, acceptingOrders: true }
+const summary = { id: 2, orderNumber: 'FN-2', status: 'CONFIRMED', fulfillmentStatus: 'PENDING_ACCEPTANCE', channel: 'FOOD', storeId: 1, storeName: 'Green Kitchen', customerName: 'Customer', createdAt: '2026-01-01T10:00:00', totalAmount: 100, payableAmount: 100, paymentMethod: 'SANDBOX', paymentStatus: 'SUCCESS', paymentCurrency: 'INR', paymentAmount: 100 }
+const detail = { ...summary, orderType: 'FOOD_ORDER', updatedAt: summary.createdAt, storeType: 'RESTAURANT', itemTotal: 100, optionTotal: 0, deliveryFee: 0, handlingFee: 0, tax: 0, discount: 0, shippingAddress: null, deliveryInstructions: null, estimatedPreparationMinutes: 20, items: [{ productId: 1, variantId: 1, productName: 'Meal', variantName: 'Regular', imageUrl: null, quantity: 1, quantityValue: null, unitType: null, unitPrice: 100, optionTotal: 0, lineTotal: 100, selectedOptionsSnapshot: '[]' }], statusHistory: [], shipmentId: null, shipmentCarrier: null, shipmentTrackingNumber: null, shippedAt: null, deliveredAt: null, paymentId: 1 }
+const json = (value: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } }))
+
+beforeEach(() => { sessionStorage.clear(); window.history.replaceState({}, '', '/store-operator'); vi.restoreAllMocks() })
+
+function mockOperatorFetch() {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+    const url = String(input)
+    if (url === '/api/admin/session/me') return json({}, 401)
+    if (url === '/api/store-operator/stores') return json([store])
+    if (url.includes('/orders/2/fulfillment-status')) {
+      expect(init?.method).toBe('PATCH')
+      expect(JSON.parse(String(init?.body))).toEqual({ status: 'ACCEPTED' })
+      return json({ orderId: 2, storeId: 1, previousStatus: 'PENDING_ACCEPTANCE', status: 'ACCEPTED', actorRole: 'STORE_MANAGER', source: 'STORE_OPERATOR', reason: null, createdAt: detail.createdAt })
+    }
+    if (url.endsWith('/orders/2')) return json(detail)
+    if (url.includes('/orders?')) return json({ content: [summary], number: 0, size: 20, totalElements: 1, totalPages: 1 })
+    return json({}, 401)
+  })
+}
+
+describe('Store Operator frontend', () => {
+  it('restores an authorized Store and renders its orders', async () => {
+    sessionStorage.setItem('foodnest_store_operator_token', 'test-token')
+    mockOperatorFetch(); render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Assigned Stores' })).toBeVisible()
+    await userEvent.click(screen.getByRole('link', { name: 'Open orders' }))
+    expect(await screen.findByRole('heading', { name: /Green Kitchen orders/ })).toBeVisible()
+    expect(screen.getByText('Pending Acceptance')).toBeVisible()
+  })
+
+  it('shows only valid actions and sends the backend transition', async () => {
+    sessionStorage.setItem('foodnest_store_operator_token', 'test-token')
+    const fetchMock = mockOperatorFetch(); window.history.replaceState({}, '', '/store-operator/stores/1/orders/2'); window.confirm = vi.fn(() => true)
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Order FN-2' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Accept order' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Reject order' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Start preparing' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Accept order' }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/store-operator/stores/1/orders/2/fulfillment-status', expect.objectContaining({ method: 'PATCH' })))
+  })
+
+  it('handles inaccessible Store URLs without exposing data', async () => {
+    sessionStorage.setItem('foodnest_store_operator_token', 'test-token')
+    window.history.replaceState({}, '', '/store-operator/stores/99/orders')
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input); if (url === '/api/admin/session/me') return json({}, 401); if (url === '/api/store-operator/stores') return json([store]); return json({ message: 'Not found' }, 404)
+    })
+    render(<App />)
+    expect(await screen.findByText('Store unavailable')).toBeVisible()
+  })
+})

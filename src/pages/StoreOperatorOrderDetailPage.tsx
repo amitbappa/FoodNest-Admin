@@ -1,0 +1,47 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ApiError } from '../api/client'
+import { storeOperatorApi } from '../api/storeOperatorApi'
+import { useStoreOperatorAuth } from '../auth/StoreOperatorAuthContext'
+import { Feedback } from '../components/Feedback'
+import { labelEnum, money } from '../utils/format'
+import type { StoreFulfillmentStatus, StoreOperatorOrderDetail } from '../types/storeOperator'
+
+const dateTime = (value: string | null) => value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—'
+const nextActions: Partial<Record<StoreFulfillmentStatus, Array<{ status: StoreFulfillmentStatus; label: string; danger?: boolean }>>> = {
+  PENDING_ACCEPTANCE: [{ status: 'ACCEPTED', label: 'Accept order' }, { status: 'REJECTED', label: 'Reject order', danger: true }],
+  ACCEPTED: [{ status: 'PREPARING', label: 'Start preparing' }],
+  PREPARING: [{ status: 'READY_FOR_PICKUP', label: 'Mark ready for pickup', danger: true }],
+}
+
+export function StoreOperatorOrderDetailPage() {
+  const { token, refreshStores, logout } = useStoreOperatorAuth(); const { storeId, orderId } = useParams(); const navigate = useNavigate(); const sid = Number(storeId); const oid = Number(orderId)
+  const [order, setOrder] = useState<StoreOperatorOrderDetail | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [reason, setReason] = useState('')
+  const load = useCallback(async () => {
+    if (!token || !sid || !oid) return; setLoading(true); setError('')
+    try { setOrder(await storeOperatorApi.order(token, sid, oid)) }
+    catch (failure) { if (failure instanceof ApiError && failure.status === 401) { logout(); navigate('/store-operator/login', { replace: true }); return } if (failure instanceof ApiError && failure.status === 404) { await refreshStores().catch(() => undefined); navigate('/store-operator', { replace: true, state: { message: 'Store or order is no longer available.' } }); return } setError(failure instanceof Error ? failure.message : 'Order could not be loaded') }
+    finally { setLoading(false) }
+  }, [token, sid, oid, refreshStores, navigate, logout])
+  useEffect(() => { void load() }, [load])
+  const transition = async (status: StoreFulfillmentStatus) => {
+    if (!token || !order || busy) return
+    const action = nextActions[order.fulfillmentStatus]?.find((item) => item.status === status); if (!action) return
+    if (!window.confirm(`${action.label} for ${order.orderNumber}?`)) return
+    setBusy(true); setError('')
+    try { await storeOperatorApi.transition(token, sid, oid, status, status === 'REJECTED' ? reason.trim() || undefined : undefined); await load() }
+    catch (failure) { setError(failure instanceof Error ? `${failure.message}. The order was refreshed.` : 'Transition failed. The order was refreshed.'); await load() }
+    finally { setBusy(false) }
+  }
+  const actions = order ? nextActions[order.fulfillmentStatus] ?? [] : []
+  if (loading) return <p>Loading order…</p>
+  if (!order) return <div className="empty">Order unavailable.</div>
+  const address = order.shippingAddress
+  return <><div className="page-heading"><div><h1>Order {order.orderNumber}</h1><p><Link to={`/store-operator/stores/${sid}/orders`}>Back to orders</Link></p></div><button className="secondary" onClick={() => void load()}>Refresh</button></div>
+    {error && <Feedback message={error} kind="error" />}
+    <section className="operator-status-panel"><div><span>Fulfillment status</span><strong>{labelEnum(order.fulfillmentStatus)}</strong></div><div><span>Order status</span><strong>{labelEnum(order.status)}</strong></div>{actions.length > 0 && <div className="operator-actions">{actions.some((item) => item.status === 'REJECTED') && <textarea aria-label="Optional rejection reason" maxLength={1000} placeholder="Optional rejection reason" value={reason} onChange={(event) => setReason(event.target.value)} />}{actions.map((action) => <button key={action.status} className={action.danger ? 'danger' : ''} disabled={busy} onClick={() => void transition(action.status)}>{busy ? 'Updating…' : action.label}</button>)}</div>}</section>
+    <section className="detail-grid"><div><h2>Order</h2><dl><dt>ID</dt><dd>{order.id}</dd><dt>Created</dt><dd>{dateTime(order.createdAt)}</dd><dt>Updated</dt><dd>{dateTime(order.updatedAt)}</dd><dt>Channel</dt><dd>{order.channel}</dd><dt>Store</dt><dd>{order.storeName ?? '—'}</dd></dl></div><div><h2>Customer fulfillment</h2>{address ? <address>{address.fullName}<br />{address.phone}<br />{address.addressLine1}{address.addressLine2 && <><br />{address.addressLine2}</>}<br />{address.city}, {address.state} {address.postalCode}<br />{address.country}</address> : <p className="redacted">Fulfillment identity unavailable or redacted.</p>}<p><strong>Instructions:</strong> {order.deliveryInstructions ?? '—'}</p></div><div><h2>Payment</h2><dl><dt>Method</dt><dd>{order.paymentMethod ? labelEnum(order.paymentMethod) : '—'}</dd><dt>Status</dt><dd>{order.paymentStatus ? labelEnum(order.paymentStatus) : '—'}</dd><dt>Amount</dt><dd>{order.paymentAmount == null ? '—' : `${money(order.paymentAmount)} ${order.paymentCurrency ?? ''}`}</dd></dl></div></section>
+    <h2>Items</h2><div className="table-wrap"><table><thead><tr><th>Product</th><th>Variant</th><th>Quantity</th><th>Unit price</th><th>Line total</th></tr></thead><tbody>{order.items.map((item, index) => <tr key={`${item.productId ?? 'item'}-${item.variantId ?? index}`}><td>{item.productName}</td><td>{item.variantName ?? '—'}</td><td>{item.quantity}</td><td>{money(item.unitPrice)}</td><td>{money(item.lineTotal)}</td></tr>)}</tbody></table></div>
+    <section className="totals"><dl><dt>Item total</dt><dd>{money(order.itemTotal)}</dd><dt>Delivery fee</dt><dd>{money(order.deliveryFee)}</dd><dt>Handling fee</dt><dd>{money(order.handlingFee)}</dd><dt>Tax</dt><dd>{money(order.tax)}</dd><dt>Discount</dt><dd>−{money(order.discount)}</dd><dt>Total</dt><dd><strong>{money(order.totalAmount)}</strong></dd><dt>Payable</dt><dd><strong>{money(order.payableAmount)}</strong></dd></dl></section>
+  </>
+}
