@@ -1,0 +1,10 @@
+import { Link } from 'react-router-dom'
+import { useStoreOperatorAuth } from '../auth/StoreOperatorAuthContext'
+import { labelEnum } from '../utils/format'
+
+export function StoreOperatorStoresPage() {
+  const { stores, refreshStores } = useStoreOperatorAuth()
+  return <><div className="page-heading"><div><h1>Assigned Stores</h1><p>Only Stores returned by the secured membership API are shown.</p></div><button className="secondary" onClick={() => void refreshStores()}>Refresh</button></div>
+    <div className="operator-store-grid">{stores.map((store) => <article className="metric-card operator-store-card" key={store.id}><h2>{store.name}</h2><p>{store.code} · {labelEnum(store.type)}</p><p>{store.channel} · {store.acceptingOrders ? 'Accepting orders' : 'Not accepting orders'}</p><Link className="button-link" to={`/store-operator/stores/${store.id}/orders`}>Open orders</Link></article>)}</div>
+  </>
+}

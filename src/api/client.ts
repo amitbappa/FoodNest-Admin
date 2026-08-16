@@ -55,6 +55,24 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   return response.json() as Promise<T>
 }
 
+/** Bearer requests are used by the Store Operator client, not the Admin cookie session. */
+export async function bearerApiRequest<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  headers.set('Authorization', `Bearer ${token}`)
+  const response = await fetch(path, { ...init, headers, credentials: 'omit' })
+  if (!response.ok) {
+    let message = 'Request failed'
+    try {
+      const body = await response.json() as { message?: string }
+      if (body.message) message = body.message
+    } catch { /* response has no JSON error body */ }
+    throw new ApiError(response.status, message)
+  }
+  if (response.status === 204) return undefined as T
+  return response.json() as Promise<T>
+}
+
 export function clearCsrfToken() {
   csrfToken = undefined
 }

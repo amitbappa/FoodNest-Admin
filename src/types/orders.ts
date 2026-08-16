@@ -38,6 +38,7 @@ export interface AdminOrderDetail {
   shippedAt: string | null; deliveredAt: string | null; paymentId: number | null
   paymentMethod: PaymentMethod | null; paymentStatus: PaymentStatus | null
   paymentCurrency: string | null; paymentAmount: number | null
+  fulfillmentStatus?: string
 }
 
 export interface OrderFilters {
