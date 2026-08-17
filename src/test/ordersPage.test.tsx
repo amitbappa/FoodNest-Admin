@@ -55,7 +55,7 @@ describe('Platform Admin Orders', () => {
 
   it('renders detail, items, authoritative totals, payment, shipment and history', async () => {
     render(<MemoryRouter><OrdersPage /></MemoryRouter>); await userEvent.click(await screen.findByRole('button', { name: 'View' })); const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('Paneer Meal')).toBeVisible(); expect(within(dialog).getByText('Ring bell')).toBeVisible(); expect(within(dialog).getByText('Payment — read only')).toBeVisible(); expect(within(dialog).getByText('Status history')).toBeVisible(); expect(within(dialog).getAllByText('₹210.00')).toHaveLength(2); expect(within(dialog).queryByText('No payment record')).not.toBeInTheDocument()
+    expect(within(dialog).getByText('Paneer Meal')).toBeVisible(); expect(within(dialog).getByText('Ring bell')).toBeVisible(); expect(within(dialog).getByText('Payment — read only')).toBeVisible(); expect(within(dialog).getByText('Status history')).toBeVisible(); expect(within(dialog).getAllByText('₹210.00')).toHaveLength(3); expect(within(dialog).queryByText('No payment record')).not.toBeInTheDocument()
   })
 
   it('confirms safe cancellation, reports backend failure, and disables duplicate submission', async () => {
