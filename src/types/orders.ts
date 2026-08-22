@@ -1,13 +1,14 @@
 import type { OrderChannel, StoreType, UnitType } from './catalog'
 
 export type OrderStatus = 'CREATED' | 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED'
-export type PaymentMethod = 'SANDBOX'
-export type PaymentStatus = 'PENDING' | 'SUCCESS' | 'FAILED'
+export type PaymentMethod = 'SANDBOX' | 'RAZORPAY'
+export type PaymentStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'REFUND_PENDING' | 'REFUNDED' | 'REFUND_FAILED'
+export type RefundStatus = 'NONE' | 'PENDING' | 'REFUNDED' | 'FAILED'
 
 export interface AdminOrderSummary {
   id: number; orderNumber: string; status: OrderStatus; channel: OrderChannel
   storeId: number | null; storeName: string | null; storeType: StoreType | null
-  customerName: string | null; createdAt: string; totalAmount: number; payableAmount: number
+  customerName: string | null; createdAt: string; totalAmount: number; payableAmount: number; currency: string
   paymentMethod: PaymentMethod | null; paymentStatus: PaymentStatus | null
   paymentCurrency: string | null; paymentAmount: number | null
 }
@@ -31,13 +32,16 @@ export interface AdminOrderDetail {
   orderType: 'FOOD_ORDER' | 'MARKET_ORDER'; storeId: number | null
   storeName: string | null; storeType: StoreType | null; createdAt: string; updatedAt: string
   totalAmount: number; itemTotal: number; optionTotal: number; deliveryFee: number
-  handlingFee: number; tax: number; discount: number; payableAmount: number
+  handlingFee: number; tax: number; discount: number; payableAmount: number; currency: string
   shippingAddress: OrderAddress | null; deliveryInstructions: string | null
   estimatedPreparationMinutes: number; items: AdminOrderItem[]; statusHistory: AdminOrderHistory[]
   shipmentId: number | null; shipmentCarrier: string | null; shipmentTrackingNumber: string | null
   shippedAt: string | null; deliveredAt: string | null; paymentId: number | null
   paymentMethod: PaymentMethod | null; paymentStatus: PaymentStatus | null
   paymentCurrency: string | null; paymentAmount: number | null
+  paymentProvider: string | null; providerOrderReference: string | null; providerPaymentReference: string | null
+  refundStatus: RefundStatus; refundedAmount: number | null; refundReference: string | null
+  paymentCreatedAt: string | null; paymentUpdatedAt: string | null
   fulfillmentStatus?: string
 }
 
