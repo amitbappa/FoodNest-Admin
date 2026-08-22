@@ -13,7 +13,7 @@ export interface StoreOperatorStore {
 export interface StoreOperatorOrderSummary {
   id: number; orderNumber: string; status: OrderStatus; fulfillmentStatus: StoreFulfillmentStatus
   channel: OrderChannel; storeId: number | null; storeName: string | null
-  customerName: string | null; createdAt: string; totalAmount: number; payableAmount: number
+  customerName: string | null; createdAt: string; totalAmount: number; payableAmount: number; currency: string
   paymentMethod: PaymentMethod | null; paymentStatus: PaymentStatus | null
   paymentCurrency: string | null; paymentAmount: number | null
 }
