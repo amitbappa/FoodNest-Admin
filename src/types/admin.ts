@@ -17,6 +17,14 @@ export interface DashboardSummary {
   lowStockProducts: number
 }
 
+export type CatalogChangeType = 'PRICE_CHANGED' | 'STOCK_CHANGED' | 'AVAILABILITY_CHANGED' | 'PRODUCT_CREATED' | 'PRODUCT_UPDATED' | 'PRODUCT_ACTIVATION_CHANGED' | 'VARIANT_CREATED' | 'VARIANT_UPDATED' | 'VARIANT_ACTIVATION_CHANGED' | 'STORE_UPDATED' | 'STORE_STATUS_CHANGED'
+export interface CatalogChangeAudit {
+  id: number; storeId: number; storeName: string; productId: number | null; productName: string | null
+  variantId: number | null; variantName: string | null; actorUserId: number | null; actorName: string | null
+  actorRole: 'STORE_MANAGER' | 'STORE_STAFF'; changeType: CatalogChangeType
+  oldValue: string | null; newValue: string | null; createdAt: string
+}
+
 export interface Page<T> {
   content: T[]
   number: number

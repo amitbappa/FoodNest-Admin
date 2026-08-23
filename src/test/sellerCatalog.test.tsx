@@ -1,0 +1,175 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { App } from '../App'
+
+const managerStore = {
+  id: 1, code: 'FISH-1', name: 'Morning Fish Market', type: 'FISH_MARKET',
+  channel: 'MARKET', active: true, acceptingOrders: true, currency: 'INR',
+  description: 'Daily catch', imageUrl: null, operationalStatus: 'OPEN',
+  role: 'STORE_MANAGER',
+}
+
+const product = {
+  id: 11, name: 'Hilsa Fish', description: 'Fresh', price: 900, stock: 8,
+  createdAt: '2026-08-23T08:00:00', updatedAt: '2026-08-23T08:00:00', active: true,
+  storeId: 1, storeName: managerStore.name, orderChannel: 'MARKET', categoryId: 4,
+  categoryName: 'Fish', productType: 'FISH', imageUrl: null, available: true,
+  customizable: false, defaultVariantId: 21,
+  variants: [{
+    id: 21, productId: 11, name: '1 kg', sku: 'HILSA-1KG', quantityValue: 1,
+    unitType: 'KILOGRAM', price: 900, stock: 8, defaultVariant: true,
+    active: true, available: true, createdAt: '2026-08-23T08:00:00',
+    updatedAt: '2026-08-23T08:00:00', version: 3,
+  }],
+}
+
+const page = (content: unknown[]) => ({ content, number: 0, size: 100, totalElements: content.length, totalPages: content.length ? 1 : 0 })
+const json = (value: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } }))
+
+beforeEach(() => {
+  sessionStorage.clear()
+  sessionStorage.setItem('foodnest_store_operator_token', 'test-token')
+  vi.restoreAllMocks()
+})
+
+function baseFetch(store = managerStore) {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+    const url = String(input)
+    if (url === '/api/admin/session/me') return json({}, 401)
+    if (url === '/api/store-operator/stores') return json([store])
+    return json({ message: 'Unexpected request' }, 500)
+  })
+}
+
+describe('Seller catalog management frontend', () => {
+  it('updates only manager-editable Store fields and preserves server-owned identity/currency', async () => {
+    window.history.replaceState({}, '', '/store-operator/stores/1')
+    const fetchMock = baseFetch()
+    fetchMock.mockImplementation((input, init) => {
+      const url = String(input)
+      if (url === '/api/admin/session/me') return json({}, 401)
+      if (url === '/api/store-operator/stores') return json([managerStore])
+      if (url === '/api/store-operator/stores/1' && init?.method === 'PATCH') {
+        return json({ ...managerStore, operationalStatus: 'TEMPORARILY_UNAVAILABLE', acceptingOrders: false })
+      }
+      if (url === '/api/store-operator/stores/1') return json(managerStore)
+      return json({}, 404)
+    })
+
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'My Store' })).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Store' }))
+    await userEvent.selectOptions(screen.getByLabelText('Ordering status *'), 'TEMPORARILY_UNAVAILABLE')
+    await userEvent.click(screen.getByRole('button', { name: 'Save Store' }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/api/store-operator/stores/1',
+      expect.objectContaining({ method: 'PATCH' }),
+    ))
+    const request = fetchMock.mock.calls.find(([url, init]) => String(url) === '/api/store-operator/stores/1' && init?.method === 'PATCH')?.[1]
+    expect(JSON.parse(String(request?.body))).toEqual({
+      name: managerStore.name,
+      description: managerStore.description,
+      imageUrl: managerStore.imageUrl,
+      operationalStatus: 'TEMPORARILY_UNAVAILABLE',
+    })
+  })
+
+  it('sends a transactional daily update with optimistic version and dynamic Store currency', async () => {
+    window.history.replaceState({}, '', '/store-operator/stores/1/daily-update')
+    const fetchMock = baseFetch()
+    fetchMock.mockImplementation((input, init) => {
+      const url = String(input)
+      if (url === '/api/admin/session/me') return json({}, 401)
+      if (url === '/api/store-operator/stores') return json([managerStore])
+      if (url.includes('/api/store-operator/stores/1/products?')) return json(page([product]))
+      if (url.endsWith('/catalog/daily-update') && init?.method === 'PATCH') return json([])
+      return json({}, 404)
+    })
+
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Daily Update' })).toBeVisible()
+    expect(screen.getByText(/Currency: INR/)).toBeVisible()
+    const price = await screen.findByLabelText('New price for Hilsa Fish 1 kg')
+    await userEvent.clear(price)
+    await userEvent.type(price, '1050')
+    await userEvent.click(screen.getByRole('button', { name: 'Out of stock' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save All (1)' }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/api/store-operator/stores/1/catalog/daily-update',
+      expect.objectContaining({ method: 'PATCH' }),
+    ))
+    const request = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/catalog/daily-update'))?.[1]
+    expect(JSON.parse(String(request?.body))).toEqual({ updates: [{
+      variantId: 21, price: '1050', stock: 0, available: false, expectedVersion: 3,
+    }] })
+  })
+
+  it('creates a product without allowing Store ID or currency mass assignment', async () => {
+    window.history.replaceState({}, '', '/store-operator/stores/1/catalog')
+    const fetchMock = baseFetch()
+    fetchMock.mockImplementation((input, init) => {
+      const url = String(input)
+      if (url === '/api/admin/session/me') return json({}, 401)
+      if (url === '/api/store-operator/stores') return json([managerStore])
+      if (url.includes('/products?')) return json(page([]))
+      if (url.endsWith('/categories')) return json([{ id: 4, storeId: 1, storeName: managerStore.name, orderChannel: 'MARKET', name: 'Fish', description: null, imageUrl: null, displayOrder: 1, active: true, createdAt: '', updatedAt: '' }])
+      if (url.endsWith('/products') && init?.method === 'POST') return json(product, 201)
+      return json({}, 404)
+    })
+
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Catalog' })).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Add Product' }))
+    await userEvent.type(screen.getByLabelText('Name *'), 'Hilsa Fish')
+    await userEvent.clear(screen.getByLabelText('Initial price (INR) *'))
+    await userEvent.type(screen.getByLabelText('Initial price (INR) *'), '900')
+    await userEvent.selectOptions(screen.getByLabelText('Product type *'), 'FISH')
+    await userEvent.click(screen.getByRole('button', { name: 'Save Product' }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/api/store-operator/stores/1/products',
+      expect.objectContaining({ method: 'POST' }),
+    ))
+    const request = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith('/products') && init?.method === 'POST')?.[1]
+    const body = JSON.parse(String(request?.body))
+    expect(body).toMatchObject({ name: 'Hilsa Fish', price: '900', categoryId: 4, productType: 'FISH' })
+    expect(body).not.toHaveProperty('storeId')
+    expect(body).not.toHaveProperty('currency')
+  })
+
+  it('keeps Store Staff catalog access read-only', async () => {
+    window.history.replaceState({}, '', '/store-operator/stores/1/daily-update')
+    const staffStore = { ...managerStore, role: 'STORE_STAFF' }
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url === '/api/admin/session/me') return json({}, 401)
+      if (url === '/api/store-operator/stores') return json([staffStore])
+      if (url.includes('/products?')) return json(page([product]))
+      return json({}, 404)
+    })
+
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Daily Update' })).toBeVisible()
+    expect(await screen.findByLabelText('New price for Hilsa Fish 1 kg')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save All (0)' })).toBeDisabled()
+  })
+
+  it('renders server permission failures without leaking another Store catalog', async () => {
+    window.history.replaceState({}, '', '/store-operator/stores/1/catalog')
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url === '/api/admin/session/me') return json({}, 401)
+      if (url === '/api/store-operator/stores') return json([managerStore])
+      if (url.endsWith('/categories')) return json([], 404)
+      if (url.includes('/products?')) return json({ message: 'Store not found' }, 404)
+      return json({}, 404)
+    })
+
+    render(<App />)
+    expect(await screen.findByText('Store not found')).toBeVisible()
+    expect(screen.queryByText('Hilsa Fish')).not.toBeInTheDocument()
+  })
+})

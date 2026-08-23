@@ -18,6 +18,10 @@ import { StoreOperatorNoAccessPage } from './pages/StoreOperatorNoAccessPage'
 import { StoreOperatorStoresPage } from './pages/StoreOperatorStoresPage'
 import { StoreOperatorOrdersPage } from './pages/StoreOperatorOrdersPage'
 import { StoreOperatorOrderDetailPage } from './pages/StoreOperatorOrderDetailPage'
+import { StoreOperatorStorePage } from './pages/StoreOperatorStorePage'
+import { StoreOperatorCatalogPage } from './pages/StoreOperatorCatalogPage'
+import { StoreOperatorDailyUpdatePage } from './pages/StoreOperatorDailyUpdatePage'
+import { CatalogAuditPage } from './pages/CatalogAuditPage'
 
 export function App() {
   return <BrowserRouter><AuthProvider><StoreOperatorAuthProvider><Routes>
@@ -29,11 +33,17 @@ export function App() {
       <Route path="categories" element={<CategoriesPage />} />
       <Route path="products" element={<ProductsPage />} />
       <Route path="orders" element={<OrdersPage />} />
+      <Route path="catalog-audit" element={<CatalogAuditPage />} />
     </Route></Route>
     <Route path="/store-operator/login" element={<StoreOperatorLoginPage />} />
     <Route path="/store-operator/no-access" element={<StoreOperatorNoAccessPage />} />
     <Route element={<StoreOperatorProtectedRoute />}><Route path="/store-operator" element={<StoreOperatorLayout />}>
       <Route index element={<StoreOperatorStoresPage />} />
+      <Route path="stores/:storeId" element={<StoreOperatorStorePage />} />
+      <Route path="stores/:storeId/catalog" element={<StoreOperatorCatalogPage />} />
+      <Route path="stores/:storeId/products/new" element={<StoreOperatorCatalogPage />} />
+      <Route path="stores/:storeId/products/:productId" element={<StoreOperatorCatalogPage />} />
+      <Route path="stores/:storeId/daily-update" element={<StoreOperatorDailyUpdatePage />} />
       <Route path="stores/:storeId/orders" element={<StoreOperatorOrdersPage />} />
       <Route path="stores/:storeId/orders/:orderId" element={<StoreOperatorOrderDetailPage />} />
     </Route></Route>

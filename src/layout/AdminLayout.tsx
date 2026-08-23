@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 
-const links = [['Dashboard', '/'], ['Stores', '/stores'], ['Categories', '/categories'], ['Products', '/products'], ['Orders', '/orders']]
+const links = [['Dashboard', '/'], ['Stores', '/stores'], ['Categories', '/categories'], ['Products', '/products'], ['Seller History', '/catalog-audit'], ['Orders', '/orders']]
 
 export function AdminLayout() {
   const { session, logout } = useAuth()

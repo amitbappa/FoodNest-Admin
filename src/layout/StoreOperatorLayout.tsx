@@ -10,7 +10,7 @@ export function StoreOperatorLayout() {
     <aside className="sidebar"><div className="wordmark">FoodNest <span>Operator</span></div>
       <nav aria-label="Store Operator navigation">
         <NavLink to="/store-operator" end>Stores</NavLink>
-        {selected && <NavLink to={`/store-operator/stores/${selected}/orders`}>Orders</NavLink>}
+        {selected && <><NavLink to={`/store-operator/stores/${selected}`}>My Store</NavLink><NavLink to={`/store-operator/stores/${selected}/catalog`}>Catalog</NavLink><NavLink to={`/store-operator/stores/${selected}/daily-update`}>Daily Update</NavLink><NavLink to={`/store-operator/stores/${selected}/orders`}>Orders</NavLink></>}
       </nav>
     </aside>
     <div className="main-column"><header><span className="admin-identity">Store Operator</span><button className="secondary" onClick={signOut}>Logout</button></header><main className="content"><Outlet /></main></div>

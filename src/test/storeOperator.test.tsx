@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../App'
 
-const store = { id: 1, code: 'FOOD-1', name: 'Green Kitchen', type: 'RESTAURANT', channel: 'FOOD', active: true, acceptingOrders: true }
+const store = { id: 1, code: 'FOOD-1', name: 'Green Kitchen', type: 'RESTAURANT', channel: 'FOOD', active: true, acceptingOrders: true, currency: 'INR', description: 'Fresh meals', imageUrl: null, operationalStatus: 'OPEN', role: 'STORE_MANAGER' }
 const summary = { id: 2, orderNumber: 'FN-2', status: 'CONFIRMED', fulfillmentStatus: 'PENDING_ACCEPTANCE', channel: 'FOOD', storeId: 1, storeName: 'Green Kitchen', customerName: 'Customer', createdAt: '2026-01-01T10:00:00', totalAmount: 100, payableAmount: 100, currency: 'INR', paymentMethod: 'RAZORPAY', paymentStatus: 'SUCCESS', paymentCurrency: 'INR', paymentAmount: 100 }
 const detail = { ...summary, orderType: 'FOOD_ORDER', updatedAt: summary.createdAt, storeType: 'RESTAURANT', itemTotal: 100, optionTotal: 0, deliveryFee: 0, handlingFee: 0, tax: 0, discount: 0, shippingAddress: null, deliveryInstructions: null, estimatedPreparationMinutes: 20, items: [{ productId: 1, variantId: 1, productName: 'Meal', variantName: 'Regular', imageUrl: null, quantity: 1, quantityValue: null, unitType: null, unitPrice: 100, optionTotal: 0, lineTotal: 100, selectedOptionsSnapshot: '[]' }], statusHistory: [], shipmentId: null, shipmentCarrier: null, shipmentTrackingNumber: null, shippedAt: null, deliveredAt: null, paymentId: 1, paymentProvider: 'RAZORPAY', providerOrderReference: 'order_safe_2', providerPaymentReference: 'pay_safe_2', refundStatus: 'NONE', refundedAmount: null, refundReference: null, paymentCreatedAt: summary.createdAt, paymentUpdatedAt: summary.createdAt }
 const json = (value: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } }))
@@ -31,7 +31,7 @@ describe('Store Operator frontend', () => {
     sessionStorage.setItem('foodnest_store_operator_token', 'test-token')
     mockOperatorFetch(); render(<App />)
     expect(await screen.findByRole('heading', { name: 'Assigned Stores' })).toBeVisible()
-    await userEvent.click(screen.getByRole('link', { name: 'Open orders' }))
+    await userEvent.click(screen.getAllByRole('link', { name: 'Orders' }).at(-1)!)
     expect(await screen.findByRole('heading', { name: /Green Kitchen orders/ })).toBeVisible()
     expect(screen.getByText('Pending Acceptance')).toBeVisible()
   })

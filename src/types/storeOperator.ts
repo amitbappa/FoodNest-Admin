@@ -1,5 +1,5 @@
 import type { AdminOrderDetail, AdminOrderItem, OrderStatus, PaymentMethod, PaymentStatus } from './orders'
-import type { OrderChannel, StoreType } from './catalog'
+import type { Category, OrderChannel, Product, ProductType, ProductVariant, StoreOperationalStatus, StoreType, UnitType } from './catalog'
 import type { Page } from './admin'
 
 export type StoreFulfillmentStatus = 'LEGACY_UNTRACKED' | 'PENDING_ACCEPTANCE' | 'ACCEPTED' | 'PREPARING' | 'READY_FOR_PICKUP' | 'REJECTED'
@@ -8,7 +8,35 @@ export type StoreOperatorRole = 'STORE_MANAGER' | 'STORE_STAFF'
 export interface StoreOperatorStore {
   id: number; code: string; name: string; type: StoreType; channel: OrderChannel
   active: boolean; acceptingOrders: boolean
+  currency: string; description: string | null; imageUrl: string | null
+  operationalStatus: StoreOperationalStatus; role: StoreOperatorRole
 }
+
+export interface StoreOperatorStoreUpdate {
+  name: string; description: string | null; imageUrl: string | null
+  operationalStatus: StoreOperationalStatus
+}
+
+export interface StoreOperatorProductCreate {
+  name: string; description: string | null; price: string; stock: number
+  categoryId: number; productType: ProductType; imageUrl: string | null
+  available: boolean; customizable: boolean
+}
+
+export type StoreOperatorProductUpdate = Omit<StoreOperatorProductCreate, 'price' | 'stock'>
+
+export interface StoreOperatorVariantRequest {
+  name: string; sku: string; quantityValue: string; unitType: UnitType; price: string
+  stock: number; defaultVariant: boolean; active: boolean; available: boolean
+  expectedVersion?: number
+}
+
+export interface DailyCatalogUpdate {
+  variantId: number; price?: string; stock?: number; available?: boolean; expectedVersion: number
+}
+
+export type StoreOperatorProductPage = Page<Product>
+export type { Category, Product, ProductVariant }
 
 export interface StoreOperatorOrderSummary {
   id: number; orderNumber: string; status: OrderStatus; fulfillmentStatus: StoreFulfillmentStatus
