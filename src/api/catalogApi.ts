@@ -1,5 +1,5 @@
 import { apiRequest } from './client'
-import type { Page } from '../types/admin'
+import type { AdminUserLookup, Page, StoreMembership, StoreMembershipRole } from '../types/admin'
 import type { Category, CategoryFilters, CategoryRequest, Product, ProductCreateRequest, ProductFilters, ProductUpdateRequest, ProductVariant, ProductVariantRequest, Store, StoreFilters, StoreRequest } from '../types/catalog'
 
 function query(params: Record<string, unknown>): string {
@@ -13,9 +13,21 @@ function query(params: Record<string, unknown>): string {
 
 export const storesApi = {
   list: (filters: StoreFilters = {}) => apiRequest<Page<Store>>(`/api/admin/stores${query({ size: 20, ...filters })}`),
+  get: (id: number) => apiRequest<Store>(`/api/admin/stores/${id}`),
   create: (request: StoreRequest) => apiRequest<Store>('/api/admin/stores', { method: 'POST', body: JSON.stringify(request) }),
   update: (id: number, request: StoreRequest) => apiRequest<Store>(`/api/admin/stores/${id}`, { method: 'PUT', body: JSON.stringify(request) }),
   deactivate: (id: number) => apiRequest<void>(`/api/admin/stores/${id}`, { method: 'DELETE' }),
+}
+
+export const storeMembershipsApi = {
+  list: (storeId: number) => apiRequest<StoreMembership[]>(`/api/admin/stores/${storeId}/members`),
+  add: (storeId: number, userId: number, role: StoreMembershipRole) => apiRequest<StoreMembership>(`/api/admin/stores/${storeId}/members`, { method: 'POST', body: JSON.stringify({ userId, role }) }),
+  changeRole: (storeId: number, membershipId: number, role: StoreMembershipRole) => apiRequest<StoreMembership>(`/api/admin/stores/${storeId}/members/${membershipId}`, { method: 'PATCH', body: JSON.stringify({ role }) }),
+  remove: (storeId: number, membershipId: number) => apiRequest<void>(`/api/admin/stores/${storeId}/members/${membershipId}`, { method: 'DELETE' }),
+  searchUsers: (value: string) => {
+    const normalized = value.trim()
+    return apiRequest<AdminUserLookup[]>(`/api/admin/users/search${query(/^\d+$/.test(normalized) ? { userId: normalized } : { query: normalized })}`)
+  },
 }
 
 export const categoriesApi = {
