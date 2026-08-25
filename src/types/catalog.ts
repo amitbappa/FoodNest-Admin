@@ -2,12 +2,14 @@ export type StoreType = 'RESTAURANT' | 'MARKET' | 'GROCERY' | 'MEAT_SHOP' | 'FIS
 export type OrderChannel = 'FOOD' | 'MARKET'
 export type ProductType = 'PREPARED_FOOD' | 'VEGETABLE' | 'FRUIT' | 'FISH' | 'MEAT' | 'GROCERY' | 'BEVERAGE' | 'DAIRY'
 export type UnitType = 'PIECE' | 'GRAM' | 'KILOGRAM' | 'MILLILITRE' | 'LITRE' | 'PACKET' | 'BOX' | 'DOZEN' | 'PORTION'
+export type StoreOperationalStatus = 'OPEN' | 'CLOSED' | 'TEMPORARILY_UNAVAILABLE'
 
 export interface Store {
   id: number; code: string; name: string; type: StoreType; orderChannel: OrderChannel
   description: string | null; imageUrl: string | null; active: boolean; acceptingOrders: boolean
   minimumOrderAmount: number; deliveryFee: number; handlingFee: number
   estimatedPreparationMinutes: number; createdAt: string; updatedAt: string
+  currency?: string; operationalStatus?: StoreOperationalStatus
 }
 export type StoreRequest = Omit<Store, 'id' | 'orderChannel' | 'createdAt' | 'updatedAt'>
 
@@ -36,6 +38,7 @@ export interface ProductVariant {
   id: number; productId: number; name: string; sku: string; quantityValue: number
   unitType: UnitType; price: number; stock: number; defaultVariant: boolean
   active: boolean; available: boolean; createdAt: string; updatedAt: string
+  version?: number
 }
 export interface ProductVariantRequest {
   name: string; sku: string; quantityValue: string; unitType: UnitType; price: string
