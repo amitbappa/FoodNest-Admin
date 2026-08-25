@@ -22,6 +22,7 @@ import { StoreOperatorStorePage } from './pages/StoreOperatorStorePage'
 import { StoreOperatorCatalogPage } from './pages/StoreOperatorCatalogPage'
 import { StoreOperatorDailyUpdatePage } from './pages/StoreOperatorDailyUpdatePage'
 import { CatalogAuditPage } from './pages/CatalogAuditPage'
+import { StoreDetailPage } from './pages/StoreDetailPage'
 
 export function App() {
   return <BrowserRouter><AuthProvider><StoreOperatorAuthProvider><Routes>
@@ -30,6 +31,7 @@ export function App() {
     <Route element={<ProtectedRoute />}><Route element={<AdminLayout />}>
       <Route index element={<DashboardPage />} />
       <Route path="stores" element={<StoresPage />} />
+      <Route path="stores/:storeId" element={<StoreDetailPage />} />
       <Route path="categories" element={<CategoriesPage />} />
       <Route path="products" element={<ProductsPage />} />
       <Route path="orders" element={<OrdersPage />} />

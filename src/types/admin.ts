@@ -32,3 +32,22 @@ export interface Page<T> {
   totalElements: number
   totalPages: number
 }
+
+export type StoreMembershipRole = 'STORE_MANAGER' | 'STORE_STAFF'
+
+export interface StoreMembership {
+  id: number
+  storeId: number
+  userId: number
+  userEmail: string
+  userName: string
+  role: StoreMembershipRole
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AdminUserLookup {
+  id: number
+  email: string
+  name: string
+}
