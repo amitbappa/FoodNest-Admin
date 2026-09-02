@@ -1,7 +1,7 @@
 import type { OrderChannel, StoreType, UnitType } from './catalog'
 
 export type OrderStatus = 'CREATED' | 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED'
-export type PaymentMethod = 'SANDBOX' | 'RAZORPAY'
+export type PaymentMethod = 'SANDBOX' | 'RAZORPAY' | 'CASH_ON_DELIVERY'
 export type PaymentStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'REFUND_PENDING' | 'REFUNDED' | 'REFUND_FAILED'
 export type RefundStatus = 'NONE' | 'PENDING' | 'REFUNDED' | 'FAILED'
 

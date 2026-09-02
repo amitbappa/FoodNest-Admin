@@ -50,6 +50,25 @@ describe('Store Operator frontend', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/store-operator/stores/1/orders/2/fulfillment-status', expect.objectContaining({ method: 'PATCH' })))
   })
 
+  it('shows pending COD truthfully without exposing a collection action', async () => {
+    sessionStorage.setItem('foodnest_store_operator_token', 'test-token')
+    const codDetail = { ...detail, paymentMethod: 'CASH_ON_DELIVERY', paymentStatus: 'PENDING', paymentProvider: null, providerOrderReference: null, providerPaymentReference: null }
+    window.history.replaceState({}, '', '/store-operator/stores/1/orders/2')
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url === '/api/admin/session/me') return json({}, 401)
+      if (url === '/api/store-operator/stores') return json([store])
+      if (url.endsWith('/orders/2')) return json(codDetail)
+      return json({}, 401)
+    })
+
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Order FN-2' })).toBeVisible()
+    expect(screen.getByText('Cash on Delivery')).toBeVisible()
+    expect(screen.getByText('Payment due')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /collect|mark paid/i })).not.toBeInTheDocument()
+  })
+
   it('handles inaccessible Store URLs without exposing data', async () => {
     sessionStorage.setItem('foodnest_store_operator_token', 'test-token')
     window.history.replaceState({}, '', '/store-operator/stores/99/orders')

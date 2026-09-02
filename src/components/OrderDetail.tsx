@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ordersApi } from '../api/ordersApi'
 import type { AdminOrderDetail as OrderDetailType } from '../types/orders'
-import { labelEnum, money } from '../utils/format'
+import { labelEnum, money, paymentMethodLabel, paymentStatusLabel } from '../utils/format'
 import { Feedback } from './Feedback'
 import { Modal } from './Modal'
 
@@ -20,17 +20,28 @@ function ShipForm({ orderId, onClose, onDone }: { orderId: number; onClose(): vo
 }
 
 export function OrderDetail({ order, onClose, onChanged }: { order: OrderDetailType; onClose(): void; onChanged(message: string): void }) {
-  const [submitting, setSubmitting] = useState<'cancel' | 'deliver' | null>(null); const [shipping, setShipping] = useState(false); const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState<'cancel' | 'collect' | 'deliver' | null>(null); const [shipping, setShipping] = useState(false); const [error, setError] = useState('')
   const canCancel = order.status === 'CREATED' || order.status === 'CONFIRMED'
   const currency = order.currency || order.paymentCurrency || 'INR'
   const canShip = order.status === 'CONFIRMED' && order.shipmentId == null
-  const canDeliver = order.status === 'SHIPPED' && order.shipmentId != null
-  const act = async (action: 'cancel' | 'deliver') => {
+  const isCod = order.paymentMethod === 'CASH_ON_DELIVERY'
+  const canCollectCod = isCod && order.paymentStatus === 'PENDING' && order.status === 'SHIPPED' && order.shipmentId != null
+  const canDeliver = order.status === 'SHIPPED' && order.shipmentId != null && (!isCod || order.paymentStatus === 'SUCCESS')
+  const act = async (action: 'cancel' | 'collect' | 'deliver') => {
     if (submitting) return
-    const prompt = action === 'cancel' ? `Cancel order ${order.orderNumber}? Inventory will be restored.` : `Mark order ${order.orderNumber} delivered? This is terminal.`
+    const prompt = action === 'cancel'
+      ? `Cancel order ${order.orderNumber}? Inventory will be restored.`
+      : action === 'collect'
+        ? `Confirm that ${money(order.paymentAmount ?? order.payableAmount, order.paymentCurrency || currency)} cash was collected for ${order.orderNumber}?`
+        : `Mark order ${order.orderNumber} delivered? This is terminal.`
     if (!window.confirm(prompt)) return
     setSubmitting(action); setError('')
-    try { if (action === 'cancel') await ordersApi.cancel(order.id); else await ordersApi.deliver(order.id); onChanged(action === 'cancel' ? 'Order cancelled.' : 'Order delivered.') }
+    try {
+      if (action === 'cancel') await ordersApi.cancel(order.id)
+      else if (action === 'collect') await ordersApi.collectCod(order.id)
+      else await ordersApi.deliver(order.id)
+      onChanged(action === 'cancel' ? 'Order cancelled.' : action === 'collect' ? 'Cash on Delivery payment collected.' : 'Order delivered.')
+    }
     catch (failure) { setError(failure instanceof Error ? failure.message : `Order ${action} failed`) }
     finally { setSubmitting(null) }
   }
@@ -40,14 +51,16 @@ export function OrderDetail({ order, onClose, onChanged }: { order: OrderDetailT
     <div className="order-actions" aria-label="Order actions">
       {canCancel && <button className="danger" disabled={submitting != null} onClick={() => void act('cancel')}>{submitting === 'cancel' ? 'Cancelling…' : 'Cancel Order'}</button>}
       {canShip && <button disabled={submitting != null} onClick={() => setShipping(true)}>Ship Order</button>}
+      {canCollectCod && <button disabled={submitting != null} onClick={() => void act('collect')}>{submitting === 'collect' ? 'Collecting…' : 'Collect COD'}</button>}
       {canDeliver && <button disabled={submitting != null} onClick={() => void act('deliver')}>{submitting === 'deliver' ? 'Delivering…' : 'Mark Delivered'}</button>}
+      {isCod && order.status === 'SHIPPED' && order.paymentStatus !== 'SUCCESS' && <p>Collect Cash on Delivery before marking this order delivered.</p>}
     </div>
 
     <section className="detail-grid">
       <div><h3>Order</h3><dl><dt>ID</dt><dd>{order.id}</dd><dt>Status</dt><dd>{labelEnum(order.status)}</dd><dt>Channel</dt><dd>{order.channel}</dd><dt>Created</dt><dd>{dateTime(order.createdAt)}</dd><dt>Updated</dt><dd>{dateTime(order.updatedAt)}</dd><dt>Preparation</dt><dd>{order.estimatedPreparationMinutes} minutes</dd></dl></div>
       <div><h3>Store</h3><dl><dt>Name</dt><dd>{order.storeName ?? 'Retained store snapshot unavailable'}</dd><dt>Store ID</dt><dd>{order.storeId ?? '—'}</dd><dt>Type</dt><dd>{order.storeType ? labelEnum(order.storeType) : '—'}</dd></dl></div>
       <div><h3>Fulfillment customer</h3>{address ? <address>{address.fullName}<br />{address.phone}<br />{address.addressLine1}{address.addressLine2 && <><br />{address.addressLine2}</>}<br />{address.city}, {address.state} {address.postalCode}<br />{address.country}</address> : <p className="redacted">Customer fulfillment identity redacted or unavailable.</p>}<p><strong>Instructions:</strong> {order.deliveryInstructions ?? '—'}</p></div>
-      <div><h3>Payment — read only</h3><dl><dt>Provider</dt><dd>{order.paymentProvider ? labelEnum(order.paymentProvider) : '—'}</dd><dt>Method</dt><dd>{order.paymentMethod ? labelEnum(order.paymentMethod) : 'No payment record'}</dd><dt>Status</dt><dd>{order.paymentStatus ? labelEnum(order.paymentStatus) : '—'}</dd><dt>Amount</dt><dd>{order.paymentAmount == null ? '—' : money(order.paymentAmount, order.paymentCurrency)}</dd><dt>Currency</dt><dd>{order.paymentCurrency ?? '—'}</dd><dt>Provider order</dt><dd>{order.providerOrderReference ?? '—'}</dd><dt>Provider payment</dt><dd>{order.providerPaymentReference ?? '—'}</dd><dt>Created</dt><dd>{dateTime(order.paymentCreatedAt)}</dd><dt>Updated</dt><dd>{dateTime(order.paymentUpdatedAt)}</dd></dl></div>
+      <div><h3>Payment</h3><dl><dt>Provider</dt><dd>{order.paymentProvider ? labelEnum(order.paymentProvider) : 'None'}</dd><dt>Method</dt><dd>{order.paymentMethod ? paymentMethodLabel(order.paymentMethod) : 'No payment record'}</dd><dt>Status</dt><dd>{paymentStatusLabel(order.paymentMethod, order.paymentStatus, order.status)}</dd><dt>Amount</dt><dd>{order.paymentAmount == null ? '—' : money(order.paymentAmount, order.paymentCurrency)}</dd><dt>Currency</dt><dd>{order.paymentCurrency ?? '—'}</dd><dt>Provider order</dt><dd>{order.providerOrderReference ?? '—'}</dd><dt>Provider payment</dt><dd>{order.providerPaymentReference ?? '—'}</dd><dt>Created</dt><dd>{dateTime(order.paymentCreatedAt)}</dd><dt>Updated</dt><dd>{dateTime(order.paymentUpdatedAt)}</dd></dl></div>
       <div><h3>Refund — read only</h3><dl><dt>Status</dt><dd>{labelEnum(order.refundStatus)}</dd><dt>Amount</dt><dd>{order.refundedAmount == null ? '—' : money(order.refundedAmount, order.paymentCurrency)}</dd><dt>Reference</dt><dd>{order.refundReference ?? '—'}</dd></dl></div>
       <div><h3>Shipment</h3><dl><dt>Carrier</dt><dd>{order.shipmentCarrier ?? '—'}</dd><dt>Tracking</dt><dd>{order.shipmentTrackingNumber ?? '—'}</dd><dt>Shipped</dt><dd>{dateTime(order.shippedAt)}</dd><dt>Delivered</dt><dd>{dateTime(order.deliveredAt)}</dd></dl></div>
     </section>

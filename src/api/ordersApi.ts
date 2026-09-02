@@ -16,4 +16,5 @@ export const ordersApi = {
   cancel: (id: number) => apiRequest<void>(`/api/admin/orders/${id}/cancel`, { method: 'POST' }),
   ship: (id: number, carrier: string) => apiRequest<void>(`/api/admin/orders/${id}/ship`, { method: 'POST', body: JSON.stringify({ carrier }) }),
   deliver: (id: number) => apiRequest<void>(`/api/admin/orders/${id}/deliver`, { method: 'PUT' }),
+  collectCod: (id: number) => apiRequest<void>(`/api/admin/orders/${id}/payments/cash-on-delivery/collect`, { method: 'POST' }),
 }
