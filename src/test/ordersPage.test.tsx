@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrdersPage } from '../pages/OrdersPage'
 import type { AdminOrderDetail, AdminOrderSummary } from '../types/orders'
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn(), cancel: vi.fn(), ship: vi.fn(), deliver: vi.fn(), stores: vi.fn() }))
-vi.mock('../api/ordersApi', () => ({ ordersApi: { list: mocks.list, detail: mocks.detail, cancel: mocks.cancel, ship: mocks.ship, deliver: mocks.deliver } }))
+const mocks = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn(), cancel: vi.fn(), ship: vi.fn(), collectCod: vi.fn(), deliver: vi.fn(), stores: vi.fn() }))
+vi.mock('../api/ordersApi', () => ({ ordersApi: { list: mocks.list, detail: mocks.detail, cancel: mocks.cancel, ship: mocks.ship, collectCod: mocks.collectCod, deliver: mocks.deliver } }))
 vi.mock('../api/catalogApi', () => ({ storesApi: { list: mocks.stores } }))
 
 const summary: AdminOrderSummary = { id: 7, orderNumber: 'ORD-700', status: 'CREATED', channel: 'FOOD', storeId: 3, storeName: 'Green Kitchen', storeType: 'RESTAURANT', customerName: 'QA Customer', createdAt: '2026-08-15T10:00:00', totalAmount: 210, payableAmount: 210, currency: 'INR', paymentMethod: 'SANDBOX', paymentStatus: 'PENDING', paymentCurrency: 'INR', paymentAmount: 210 }
@@ -17,7 +17,7 @@ const store = { id: 3, name: 'Green Kitchen', code: 'GREEN', type: 'RESTAURANT',
 beforeEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockReset())
   mocks.list.mockResolvedValue(page([summary])); mocks.detail.mockResolvedValue(detail); mocks.stores.mockResolvedValue({ ...page([]), content: [store] })
-  mocks.cancel.mockResolvedValue(undefined); mocks.ship.mockResolvedValue(undefined); mocks.deliver.mockResolvedValue(undefined)
+  mocks.cancel.mockResolvedValue(undefined); mocks.ship.mockResolvedValue(undefined); mocks.collectCod.mockResolvedValue(undefined); mocks.deliver.mockResolvedValue(undefined)
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
 
@@ -55,7 +55,7 @@ describe('Platform Admin Orders', () => {
 
   it('renders detail, items, authoritative totals, payment, shipment and history', async () => {
     render(<MemoryRouter><OrdersPage /></MemoryRouter>); await userEvent.click(await screen.findByRole('button', { name: 'View' })); const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('Paneer Meal')).toBeVisible(); expect(within(dialog).getByText('Ring bell')).toBeVisible(); expect(within(dialog).getByText('Payment — read only')).toBeVisible(); expect(within(dialog).getByText('Refund — read only')).toBeVisible(); expect(within(dialog).getByText('order_safe_700')).toBeVisible(); expect(within(dialog).getByText('pay_safe_700')).toBeVisible(); expect(within(dialog).getByText('rfnd_safe_700')).toBeVisible(); expect(within(dialog).getByText('Status history')).toBeVisible(); expect(within(dialog).getAllByText('₹210.00')).toHaveLength(3); expect(within(dialog).queryByText('No payment record')).not.toBeInTheDocument(); expect(within(dialog).queryByRole('button', { name: /mark paid|mark refunded/i })).not.toBeInTheDocument()
+    expect(within(dialog).getByText('Paneer Meal')).toBeVisible(); expect(within(dialog).getByText('Ring bell')).toBeVisible(); expect(within(dialog).getByText('Payment')).toBeVisible(); expect(within(dialog).getByText('Refund — read only')).toBeVisible(); expect(within(dialog).getByText('order_safe_700')).toBeVisible(); expect(within(dialog).getByText('pay_safe_700')).toBeVisible(); expect(within(dialog).getByText('rfnd_safe_700')).toBeVisible(); expect(within(dialog).getByText('Status history')).toBeVisible(); expect(within(dialog).getAllByText('₹210.00')).toHaveLength(3); expect(within(dialog).queryByText('No payment record')).not.toBeInTheDocument(); expect(within(dialog).queryByRole('button', { name: /mark paid|mark refunded/i })).not.toBeInTheDocument()
   })
 
   it('confirms safe cancellation, reports backend failure, and disables duplicate submission', async () => {
@@ -71,6 +71,37 @@ describe('Platform Admin Orders', () => {
 
   it('delivers only a shipped order with Shipment data and requires confirmation', async () => {
     mocks.detail.mockResolvedValue({ ...detail, status: 'SHIPPED', shipmentId: 9, shipmentCarrier: 'FoodNest Delivery', shipmentTrackingNumber: 'TRK-9', shippedAt: '2026-08-15T11:00:00' }); render(<MemoryRouter><OrdersPage /></MemoryRouter>); const user = userEvent.setup(); await user.click(await screen.findByRole('button', { name: 'View' })); await user.click(await screen.findByRole('button', { name: 'Mark Delivered' })); await waitFor(() => expect(mocks.deliver).toHaveBeenCalledWith(7)); expect(window.confirm).toHaveBeenCalled()
+  })
+
+  it('offers collection only for shipped pending COD and refreshes after success', async () => {
+    mocks.detail.mockResolvedValue({ ...detail, status: 'SHIPPED', shipmentId: 9, shipmentCarrier: 'FoodNest Delivery', shipmentTrackingNumber: 'TRK-9', shippedAt: '2026-08-15T11:00:00', paymentMethod: 'CASH_ON_DELIVERY', paymentStatus: 'PENDING', paymentProvider: null, providerOrderReference: null, providerPaymentReference: null })
+    render(<MemoryRouter><OrdersPage /></MemoryRouter>); const user = userEvent.setup(); await user.click(await screen.findByRole('button', { name: 'View' }))
+    expect(screen.getByText('Cash on Delivery')).toBeVisible(); expect(screen.getByText('Payment due')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Mark Delivered' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Collect COD' }))
+    await waitFor(() => expect(mocks.collectCod).toHaveBeenCalledWith(7))
+    expect(window.confirm).toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(mocks.list).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps stale COD detail open and reports a collection authorization error', async () => {
+    mocks.detail.mockResolvedValue({ ...detail, status: 'SHIPPED', shipmentId: 9, paymentMethod: 'CASH_ON_DELIVERY', paymentStatus: 'PENDING', paymentProvider: null })
+    mocks.collectCod.mockRejectedValue(new Error('Admin authority is required'))
+    render(<MemoryRouter><OrdersPage /></MemoryRouter>); const user = userEvent.setup(); await user.click(await screen.findByRole('button', { name: 'View' }))
+    await user.click(screen.getByRole('button', { name: 'Collect COD' }))
+    expect(await screen.findByText('Admin authority is required')).toBeVisible()
+    expect(screen.getByRole('dialog')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Collect COD' })).toBeEnabled()
+  })
+
+  it('never offers COD collection for Razorpay or already collected COD', async () => {
+    mocks.detail.mockResolvedValue({ ...detail, status: 'SHIPPED', shipmentId: 9, paymentMethod: 'RAZORPAY', paymentStatus: 'SUCCESS' })
+    const rendered = render(<MemoryRouter><OrdersPage /></MemoryRouter>); await userEvent.click(await screen.findByRole('button', { name: 'View' }))
+    expect(screen.queryByRole('button', { name: 'Collect COD' })).not.toBeInTheDocument(); rendered.unmount()
+    mocks.detail.mockResolvedValue({ ...detail, status: 'SHIPPED', shipmentId: 9, paymentMethod: 'CASH_ON_DELIVERY', paymentStatus: 'SUCCESS', paymentProvider: null })
+    render(<MemoryRouter><OrdersPage /></MemoryRouter>); await userEvent.click(await screen.findByRole('button', { name: 'View' }))
+    expect(screen.getByText('Collected / Paid')).toBeVisible(); expect(screen.queryByRole('button', { name: 'Collect COD' })).not.toBeInTheDocument()
   })
 
   it('gracefully presents detached/redacted fulfillment identity', async () => {

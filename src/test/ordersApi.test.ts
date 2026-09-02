@@ -17,11 +17,12 @@ describe('Admin order API contracts', () => {
   })
 
   it('uses only explicit lifecycle endpoints with CSRF', async () => {
-    await ordersApi.cancel(8); await ordersApi.ship(8, 'FoodNest Delivery'); await ordersApi.deliver(8)
+    await ordersApi.cancel(8); await ordersApi.ship(8, 'FoodNest Delivery'); await ordersApi.collectCod(8); await ordersApi.deliver(8)
     const calls = vi.mocked(fetch).mock.calls
     expect(calls.some(([url, init]) => String(url) === '/api/admin/orders/8/cancel' && init?.method === 'POST')).toBe(true)
     expect(calls.some(([url, init]) => String(url) === '/api/admin/orders/8/ship' && init?.method === 'POST' && init.body === '{"carrier":"FoodNest Delivery"}')).toBe(true)
     expect(calls.some(([url, init]) => String(url) === '/api/admin/orders/8/deliver' && init?.method === 'PUT')).toBe(true)
+    expect(calls.some(([url, init]) => String(url) === '/api/admin/orders/8/payments/cash-on-delivery/collect' && init?.method === 'POST')).toBe(true)
     expect(calls.some(([url]) => String(url).endsWith('/status'))).toBe(false)
     expect(new Headers(calls.find(([url]) => String(url).endsWith('/cancel'))?.[1]?.headers).get('X-XSRF-TOKEN')).toBe('order-csrf')
   })
