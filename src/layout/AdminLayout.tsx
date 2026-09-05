@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import { adminNotificationsApi } from '../api/notificationsApi'
+import { useEffect } from 'react'
 
 const links = [['Dashboard', '/'], ['Stores', '/stores'], ['Categories', '/categories'], ['Products', '/products'], ['Seller History', '/catalog-audit'], ['Orders', '/orders']]
 
@@ -9,6 +11,8 @@ export function AdminLayout() {
   const navigate = useNavigate()
   const [signingOut, setSigningOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
+  const [unread, setUnread] = useState(0); const location = useLocation()
+  useEffect(() => { void adminNotificationsApi.unreadCount().then((result) => setUnread(result.unreadCount)).catch(() => setUnread(0)) }, [location.pathname])
   const signOut = async () => {
     if (signingOut) return
     setSigningOut(true)
@@ -26,7 +30,8 @@ export function AdminLayout() {
     <aside className="sidebar">
       <div className="wordmark">FoodNest <span>Admin</span></div>
       <nav aria-label="Primary navigation">{links.map(([label, path]) =>
-        <NavLink key={path} to={path} end={path === '/'}>{label}</NavLink>)}</nav>
+        <NavLink key={path} to={path} end={path === '/'}>{label}</NavLink>)}
+        <NavLink to="/notifications">Notifications{unread > 0 ? ` (${unread})` : ''}</NavLink></nav>
     </aside>
     <div className="main-column">
       <header><span className="admin-identity">{session?.email}</span><button className="secondary" disabled={signingOut} onClick={() => void signOut()}>{signingOut ? 'Signing out…' : 'Logout'}</button></header>

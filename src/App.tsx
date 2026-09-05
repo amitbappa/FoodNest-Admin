@@ -23,6 +23,8 @@ import { StoreOperatorCatalogPage } from './pages/StoreOperatorCatalogPage'
 import { StoreOperatorDailyUpdatePage } from './pages/StoreOperatorDailyUpdatePage'
 import { CatalogAuditPage } from './pages/CatalogAuditPage'
 import { StoreDetailPage } from './pages/StoreDetailPage'
+import { AdminNotificationsPage } from './pages/AdminNotificationsPage'
+import { StoreOperatorNotificationsPage } from './pages/StoreOperatorNotificationsPage'
 
 export function App() {
   return <BrowserRouter><AuthProvider><StoreOperatorAuthProvider><Routes>
@@ -35,6 +37,7 @@ export function App() {
       <Route path="categories" element={<CategoriesPage />} />
       <Route path="products" element={<ProductsPage />} />
       <Route path="orders" element={<OrdersPage />} />
+      <Route path="notifications" element={<AdminNotificationsPage />} />
       <Route path="catalog-audit" element={<CatalogAuditPage />} />
     </Route></Route>
     <Route path="/store-operator/login" element={<StoreOperatorLoginPage />} />
@@ -48,6 +51,7 @@ export function App() {
       <Route path="stores/:storeId/daily-update" element={<StoreOperatorDailyUpdatePage />} />
       <Route path="stores/:storeId/orders" element={<StoreOperatorOrdersPage />} />
       <Route path="stores/:storeId/orders/:orderId" element={<StoreOperatorOrderDetailPage />} />
+      <Route path="stores/:storeId/notifications" element={<StoreOperatorNotificationsPage />} />
     </Route></Route>
     <Route path="*" element={<NotFoundPage />} />
   </Routes></StoreOperatorAuthProvider></AuthProvider></BrowserRouter>

@@ -24,7 +24,9 @@ export function OrdersPage() {
   const load = useCallback(() => { const filters = { page, status: (params.get('status') || undefined) as OrderStatus | undefined, channel: (params.get('channel') || undefined) as OrderChannel | undefined, storeId: Number(params.get('storeId') || 0) || undefined, orderNumber: search || undefined, createdFrom: startOfDay(params.get('createdFrom')), createdTo: endOfDay(params.get('createdTo')) }; setLoading(true); setError(''); void ordersApi.list(filters).then(setData).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Orders could not be loaded')).finally(() => setLoading(false)) }, [page, params, search]) // URL parameters are the authoritative filter state.
   useEffect(load, [load])
   useEffect(() => { void storesApi.list({ size: 100, sort: 'name' }).then((result) => setStores(result.content ?? [])).catch(() => setError('Store choices could not be loaded')) }, [])
-  const open = async (id: number) => { setDetailLoading(true); setError(''); try { setDetail(await ordersApi.detail(id)) } catch (failure) { setError(failure instanceof Error ? failure.message : 'Order detail could not be loaded') } finally { setDetailLoading(false) } }
+  const open = useCallback(async (id: number) => { setDetailLoading(true); setError(''); try { setDetail(await ordersApi.detail(id)) } catch (failure) { setError(failure instanceof Error ? failure.message : 'Order detail could not be loaded') } finally { setDetailLoading(false) } }, [])
+  const linkedOrderId = Number(params.get('orderId') ?? 0)
+  useEffect(() => { if (linkedOrderId > 0) void open(linkedOrderId) }, [linkedOrderId, open])
   const changed = (text: string) => { setDetail(null); setMessage(text); load() }
   const reset = () => setParams(new URLSearchParams())
   return <><div className="page-heading"><div><h1>Orders</h1><p>Platform-wide transaction and fulfillment oversight.</p></div><button className="secondary" onClick={load}>Refresh</button></div>
