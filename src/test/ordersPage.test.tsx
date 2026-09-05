@@ -4,10 +4,16 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrdersPage } from '../pages/OrdersPage'
 import type { AdminOrderDetail, AdminOrderSummary } from '../types/orders'
+import { ApiError } from '../api/client'
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn(), cancel: vi.fn(), ship: vi.fn(), collectCod: vi.fn(), deliver: vi.fn(), stores: vi.fn() }))
+const deliveryMocks = vi.hoisted(() => ({ current: vi.fn(), assign: vi.fn(), reassign: vi.fn(), cancel: vi.fn(), riders: vi.fn() }))
 vi.mock('../api/ordersApi', () => ({ ordersApi: { list: mocks.list, detail: mocks.detail, cancel: mocks.cancel, ship: mocks.ship, collectCod: mocks.collectCod, deliver: mocks.deliver } }))
 vi.mock('../api/catalogApi', () => ({ storesApi: { list: mocks.stores } }))
+vi.mock('../api/deliveryApi', () => ({
+  deliveryAssignmentsApi: { current: deliveryMocks.current, assign: deliveryMocks.assign, reassign: deliveryMocks.reassign, cancel: deliveryMocks.cancel },
+  ridersApi: { list: deliveryMocks.riders },
+}))
 
 const summary: AdminOrderSummary = { id: 7, orderNumber: 'ORD-700', status: 'CREATED', channel: 'FOOD', storeId: 3, storeName: 'Green Kitchen', storeType: 'RESTAURANT', customerName: 'QA Customer', createdAt: '2026-08-15T10:00:00', totalAmount: 210, payableAmount: 210, currency: 'INR', paymentMethod: 'SANDBOX', paymentStatus: 'PENDING', paymentCurrency: 'INR', paymentAmount: 210 }
 const detail: AdminOrderDetail = { ...summary, orderType: 'FOOD_ORDER', updatedAt: '2026-08-15T10:05:00', itemTotal: 180, optionTotal: 10, deliveryFee: 10, handlingFee: 5, tax: 5, discount: 0, shippingAddress: { fullName: 'QA Customer', phone: '9000000000', addressLine1: 'QA Street', addressLine2: null, city: 'Mumbai', state: 'MH', postalCode: '400001', country: 'India' }, deliveryInstructions: 'Ring bell', estimatedPreparationMinutes: 25, items: [{ productId: 2, variantId: 4, productName: 'Paneer Meal', variantName: 'Regular', imageUrl: null, quantity: 1, quantityValue: 1, unitType: 'PORTION', unitPrice: 180, optionTotal: 10, lineTotal: 190, selectedOptionsSnapshot: '["Spicy"]' }], statusHistory: [{ status: 'CREATED', createdAt: '2026-08-15T10:00:00' }], shipmentId: null, shipmentCarrier: null, shipmentTrackingNumber: null, shippedAt: null, deliveredAt: null, paymentId: 5, paymentProvider: 'RAZORPAY', providerOrderReference: 'order_safe_700', providerPaymentReference: 'pay_safe_700', refundStatus: 'PENDING', refundedAmount: null, refundReference: 'rfnd_safe_700', paymentCreatedAt: '2026-08-15T10:00:00', paymentUpdatedAt: '2026-08-15T10:05:00' }
@@ -16,8 +22,10 @@ const store = { id: 3, name: 'Green Kitchen', code: 'GREEN', type: 'RESTAURANT',
 
 beforeEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockReset())
+  Object.values(deliveryMocks).forEach((mock) => mock.mockReset())
   mocks.list.mockResolvedValue(page([summary])); mocks.detail.mockResolvedValue(detail); mocks.stores.mockResolvedValue({ ...page([]), content: [store] })
   mocks.cancel.mockResolvedValue(undefined); mocks.ship.mockResolvedValue(undefined); mocks.collectCod.mockResolvedValue(undefined); mocks.deliver.mockResolvedValue(undefined)
+  deliveryMocks.current.mockRejectedValue(new ApiError(404, 'Delivery assignment not found')); deliveryMocks.riders.mockResolvedValue(page([]))
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
 
@@ -67,6 +75,15 @@ describe('Platform Admin Orders', () => {
 
   it('ships only through carrier input and backend-generated tracking lifecycle', async () => {
     mocks.detail.mockResolvedValue({ ...detail, status: 'CONFIRMED' }); render(<MemoryRouter><OrdersPage /></MemoryRouter>); const user = userEvent.setup(); await user.click(await screen.findByRole('button', { name: 'View' })); await user.click(await screen.findByRole('button', { name: 'Ship Order' })); await user.type(screen.getByLabelText('Carrier *'), 'FoodNest Delivery'); const dialogs = screen.getAllByRole('dialog'); await user.click(within(dialogs.at(-1) as HTMLElement).getByRole('button', { name: 'Ship Order' })); await waitFor(() => expect(mocks.ship).toHaveBeenCalledWith(7, 'FoodNest Delivery'))
+  })
+
+  it('shows active Rider assignment and removes conflicting legacy shipment actions', async () => {
+    mocks.detail.mockResolvedValue({ ...detail, status: 'CONFIRMED', fulfillmentStatus: 'READY_FOR_PICKUP' })
+    deliveryMocks.current.mockResolvedValue({ id: 12, version: 1, active: true, status: 'ACCEPTED', orderId: 7, orderNumber: 'ORD-700', riderId: 4, riderDisplayName: 'Rider Four', assignedAt: '2026-09-05T10:00:00', history: [{ status: 'ASSIGNED', actorType: 'ADMIN', note: null, occurredAt: '2026-09-05T10:00:00' }] })
+    render(<MemoryRouter><OrdersPage /></MemoryRouter>); await userEvent.click(await screen.findByRole('button', { name: 'View' }))
+    expect(await screen.findByText('Rider Four')).toBeVisible(); expect(screen.getByText('Accepted')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Ship Order' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancel assignment' })).toBeDisabled()
   })
 
   it('delivers only a shipped order with Shipment data and requires confirmation', async () => {

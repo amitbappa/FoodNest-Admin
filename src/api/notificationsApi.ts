@@ -27,3 +27,18 @@ export const storeNotificationsApi = {
     `/api/notifications/read-all${storeQuery(storeId)}`, token, { method: 'PATCH' },
   ),
 }
+
+export const riderNotificationsApi = {
+  list: (token: string, page = 0) => bearerApiRequest<NotificationPage>(
+    `/api/rider/notifications${paging(page)}`, token,
+  ),
+  unreadCount: (token: string) => bearerApiRequest<NotificationUnreadCount>(
+    '/api/rider/notifications/unread-count', token,
+  ),
+  markRead: (token: string, id: string) => bearerApiRequest<FoodNestNotification>(
+    `/api/rider/notifications/${id}/read`, token, { method: 'PATCH' },
+  ),
+  markAllRead: (token: string) => bearerApiRequest<NotificationReadAll>(
+    '/api/rider/notifications/read-all', token, { method: 'PATCH' },
+  ),
+}

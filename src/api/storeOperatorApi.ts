@@ -1,5 +1,6 @@
 import { bearerApiRequest } from './client'
 import type { DailyCatalogUpdate, StoreOperatorLoginResponse, StoreOperatorOrderDetail, StoreOperatorOrderPage, StoreOperatorProductCreate, StoreOperatorProductPage, StoreOperatorProductUpdate, StoreOperatorStore, StoreOperatorStoreUpdate, StoreOperatorTransitionResponse, StoreOperatorVariantRequest, StoreFulfillmentStatus } from '../types/storeOperator'
+import type { StoreDeliveryStatus } from '../types/delivery'
 import type { Category, Product, ProductVariant } from '../types/catalog'
 
 const query = (params: Record<string, string | number | undefined>) => {
@@ -35,5 +36,6 @@ export const storeOperatorApi = {
   dailyUpdate: (token: string, storeId: number, updates: DailyCatalogUpdate[]) => bearerApiRequest<ProductVariant[]>(`/api/store-operator/stores/${storeId}/catalog/daily-update`, token, { method: 'PATCH', body: JSON.stringify({ updates }) }),
   orders: (token: string, storeId: number, page = 0) => bearerApiRequest<StoreOperatorOrderPage>(`/api/store-operator/stores/${storeId}/orders${query({ page, size: 20, sort: 'createdAt,desc' })}`, token),
   order: (token: string, storeId: number, orderId: number) => bearerApiRequest<StoreOperatorOrderDetail>(`/api/store-operator/stores/${storeId}/orders/${orderId}`, token),
+  delivery: (token: string, storeId: number, orderId: number) => bearerApiRequest<StoreDeliveryStatus>(`/api/store-operator/stores/${storeId}/orders/${orderId}/delivery`, token),
   transition: (token: string, storeId: number, orderId: number, status: StoreFulfillmentStatus, reason?: string) => bearerApiRequest<StoreOperatorTransitionResponse>(`/api/store-operator/stores/${storeId}/orders/${orderId}/fulfillment-status`, token, { method: 'PATCH', body: JSON.stringify({ status, ...(reason ? { reason } : {}) }) }),
 }

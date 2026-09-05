@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { ordersApi } from '../api/ordersApi'
 import type { AdminOrderDetail as OrderDetailType } from '../types/orders'
 import { labelEnum, money, paymentMethodLabel, paymentStatusLabel } from '../utils/format'
 import { Feedback } from './Feedback'
 import { Modal } from './Modal'
+import { DeliveryAssignmentPanel } from './DeliveryAssignmentPanel'
 
 function dateTime(value: string | null) {
   return value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—'
@@ -21,12 +22,14 @@ function ShipForm({ orderId, onClose, onDone }: { orderId: number; onClose(): vo
 
 export function OrderDetail({ order, onClose, onChanged }: { order: OrderDetailType; onClose(): void; onChanged(message: string): void }) {
   const [submitting, setSubmitting] = useState<'cancel' | 'collect' | 'deliver' | null>(null); const [shipping, setShipping] = useState(false); const [error, setError] = useState('')
+  const [hasActiveAssignment, setHasActiveAssignment] = useState<boolean | null>(null)
+  const assignmentChanged = useCallback((active: boolean) => setHasActiveAssignment(active), [])
   const canCancel = order.status === 'CREATED' || order.status === 'CONFIRMED'
   const currency = order.currency || order.paymentCurrency || 'INR'
-  const canShip = order.status === 'CONFIRMED' && order.shipmentId == null
+  const canShip = order.status === 'CONFIRMED' && order.shipmentId == null && hasActiveAssignment === false
   const isCod = order.paymentMethod === 'CASH_ON_DELIVERY'
   const canCollectCod = isCod && order.paymentStatus === 'PENDING' && order.status === 'SHIPPED' && order.shipmentId != null
-  const canDeliver = order.status === 'SHIPPED' && order.shipmentId != null && (!isCod || order.paymentStatus === 'SUCCESS')
+  const canDeliver = order.status === 'SHIPPED' && order.shipmentId != null && (!isCod || order.paymentStatus === 'SUCCESS') && hasActiveAssignment === false
   const act = async (action: 'cancel' | 'collect' | 'deliver') => {
     if (submitting) return
     const prompt = action === 'cancel'
@@ -64,6 +67,12 @@ export function OrderDetail({ order, onClose, onChanged }: { order: OrderDetailT
       <div><h3>Refund — read only</h3><dl><dt>Status</dt><dd>{labelEnum(order.refundStatus)}</dd><dt>Amount</dt><dd>{order.refundedAmount == null ? '—' : money(order.refundedAmount, order.paymentCurrency)}</dd><dt>Reference</dt><dd>{order.refundReference ?? '—'}</dd></dl></div>
       <div><h3>Shipment</h3><dl><dt>Carrier</dt><dd>{order.shipmentCarrier ?? '—'}</dd><dt>Tracking</dt><dd>{order.shipmentTrackingNumber ?? '—'}</dd><dt>Shipped</dt><dd>{dateTime(order.shippedAt)}</dd><dt>Delivered</dt><dd>{dateTime(order.deliveredAt)}</dd></dl></div>
     </section>
+
+    <DeliveryAssignmentPanel
+      orderId={order.id}
+      eligible={(order.status === 'CONFIRMED' && order.fulfillmentStatus === 'READY_FOR_PICKUP' && order.shipmentId == null) || (order.status === 'SHIPPED' && order.shipmentId != null)}
+      onActiveChange={assignmentChanged}
+    />
 
     <h3>Items</h3><div className="table-wrap"><table><thead><tr><th>Product</th><th>Variant</th><th>Quantity</th><th>Unit price</th><th>Options</th><th>Line total</th></tr></thead><tbody>{order.items.map((item, index) => <tr key={`${item.productId ?? 'snapshot'}-${item.variantId ?? index}`}><td>{item.productName}</td><td>{item.variantName ?? '—'}</td><td>{item.quantity}{item.quantityValue != null && item.unitType ? <small>{item.quantityValue} {labelEnum(item.unitType)}</small> : null}</td><td>{money(item.unitPrice, currency)}</td><td>{item.optionTotal ? money(item.optionTotal, currency) : '—'}<small>{item.selectedOptionsSnapshot && item.selectedOptionsSnapshot !== '[]' ? item.selectedOptionsSnapshot : 'No selected options'}</small></td><td>{money(item.lineTotal, currency)}</td></tr>)}</tbody></table></div>
 

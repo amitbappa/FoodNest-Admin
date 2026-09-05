@@ -25,9 +25,17 @@ import { CatalogAuditPage } from './pages/CatalogAuditPage'
 import { StoreDetailPage } from './pages/StoreDetailPage'
 import { AdminNotificationsPage } from './pages/AdminNotificationsPage'
 import { StoreOperatorNotificationsPage } from './pages/StoreOperatorNotificationsPage'
+import { RidersPage } from './pages/RidersPage'
+import { RiderAuthProvider } from './auth/RiderAuthContext'
+import { RiderProtectedRoute } from './routes/RiderProtectedRoute'
+import { RiderLayout } from './layout/RiderLayout'
+import { RiderLoginPage } from './pages/RiderLoginPage'
+import { RiderDeliveriesPage } from './pages/RiderDeliveriesPage'
+import { RiderDeliveryDetailPage } from './pages/RiderDeliveryDetailPage'
+import { RiderNotificationsPage } from './pages/RiderNotificationsPage'
 
 export function App() {
-  return <BrowserRouter><AuthProvider><StoreOperatorAuthProvider><Routes>
+  return <BrowserRouter><AuthProvider><StoreOperatorAuthProvider><RiderAuthProvider><Routes>
     <Route path="/login" element={<LoginPage />} />
     <Route path="/forbidden" element={<ForbiddenPage />} />
     <Route element={<ProtectedRoute />}><Route element={<AdminLayout />}>
@@ -38,6 +46,7 @@ export function App() {
       <Route path="products" element={<ProductsPage />} />
       <Route path="orders" element={<OrdersPage />} />
       <Route path="notifications" element={<AdminNotificationsPage />} />
+      <Route path="riders" element={<RidersPage />} />
       <Route path="catalog-audit" element={<CatalogAuditPage />} />
     </Route></Route>
     <Route path="/store-operator/login" element={<StoreOperatorLoginPage />} />
@@ -53,6 +62,12 @@ export function App() {
       <Route path="stores/:storeId/orders/:orderId" element={<StoreOperatorOrderDetailPage />} />
       <Route path="stores/:storeId/notifications" element={<StoreOperatorNotificationsPage />} />
     </Route></Route>
+    <Route path="/rider/login" element={<RiderLoginPage />} />
+    <Route element={<RiderProtectedRoute />}><Route path="/rider" element={<RiderLayout />}>
+      <Route index element={<RiderDeliveriesPage />} />
+      <Route path="deliveries/:deliveryId" element={<RiderDeliveryDetailPage />} />
+      <Route path="notifications" element={<RiderNotificationsPage />} />
+    </Route></Route>
     <Route path="*" element={<NotFoundPage />} />
-  </Routes></StoreOperatorAuthProvider></AuthProvider></BrowserRouter>
+  </Routes></RiderAuthProvider></StoreOperatorAuthProvider></AuthProvider></BrowserRouter>
 }

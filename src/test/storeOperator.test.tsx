@@ -20,6 +20,7 @@ function mockOperatorFetch() {
       expect(JSON.parse(String(init?.body))).toEqual({ status: 'ACCEPTED' })
       return json({ orderId: 2, storeId: 1, previousStatus: 'PENDING_ACCEPTANCE', status: 'ACCEPTED', actorRole: 'STORE_MANAGER', source: 'STORE_OPERATOR', reason: null, createdAt: detail.createdAt })
     }
+    if (url.endsWith('/orders/2/delivery')) return json({ message: 'Delivery assignment not found' }, 404)
     if (url.endsWith('/orders/2')) return json(detail)
     if (url.includes('/orders?')) return json({ content: [summary], number: 0, size: 20, totalElements: 1, totalPages: 1 })
     return json({}, 401)
@@ -59,6 +60,7 @@ describe('Store Operator frontend', () => {
       if (url === '/api/admin/session/me') return json({}, 401)
       if (url === '/api/store-operator/stores') return json([store])
       if (url.endsWith('/orders/2')) return json(codDetail)
+      if (url.endsWith('/orders/2/delivery')) return json({ message: 'Delivery assignment not found' }, 404)
       return json({}, 401)
     })
 
@@ -67,6 +69,21 @@ describe('Store Operator frontend', () => {
     expect(screen.getByText('Cash on Delivery')).toBeVisible()
     expect(screen.getByText('Payment due')).toBeVisible()
     expect(screen.queryByRole('button', { name: /collect|mark paid/i })).not.toBeInTheDocument()
+  })
+
+  it('shows Rider handoff read only without assignment or collection controls', async () => {
+    sessionStorage.setItem('foodnest_store_operator_token', 'test-token'); window.history.replaceState({}, '', '/store-operator/stores/1/orders/2')
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url === '/api/admin/session/me') return json({}, 401)
+      if (url === '/api/store-operator/stores') return json([store])
+      if (url.endsWith('/orders/2/delivery')) return json({ assignmentId: 8, status: 'PICKED_UP', riderDisplayName: 'Rider Eight', assignedAt: detail.createdAt, pickedUpAt: detail.updatedAt, outForDeliveryAt: null, deliveredAt: null })
+      if (url.endsWith('/orders/2')) return json({ ...detail, fulfillmentStatus: 'READY_FOR_PICKUP' })
+      return json({}, 401)
+    })
+    render(<App />)
+    expect(await screen.findByText('Rider Eight')).toBeVisible(); expect(screen.getByText('Picked Up')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /assign rider|collect cod/i })).not.toBeInTheDocument()
   })
 
   it('handles inaccessible Store URLs without exposing data', async () => {
