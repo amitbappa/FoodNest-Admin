@@ -10,5 +10,5 @@ export function RiderNotificationsPage() {
     load={useCallback((page: number) => riderNotificationsApi.list(value, page), [value])}
     markRead={useCallback((id: string) => riderNotificationsApi.markRead(value, id), [value])}
     markAllRead={useCallback(() => riderNotificationsApi.markAllRead(value), [value])}
-    onOpenOrder={useCallback((notification) => navigate(`/rider?orderId=${notification.orderId}`), [navigate])} />
+    onOpenOrder={useCallback((notification) => { if (notification.orderId) navigate(`/rider?orderId=${notification.orderId}`) }, [navigate])} />
 }

@@ -49,7 +49,7 @@ export function NotificationInbox({ title, description, load: requestPage, markR
     {loading ? <p>Loading notifications…</p> : data?.content.length ? <div className="notification-list">
       {data.content.map((notification) => <button type="button" className={`notification-card ${notification.read ? 'read' : 'unread'}`} key={notification.id} disabled={busy} onClick={() => void open(notification)}>
         <span><strong>{notification.title}</strong>{!notification.read && <small>Unread</small>}</span>
-        <span>{notification.body}</span><small>Order #{notification.orderId}</small>
+        <span>{notification.body}</span><small>{notification.aggregateType === 'SELLER_APPLICATION' ? `Seller application #${notification.aggregateId}` : notification.orderId ? `Order #${notification.orderId}` : 'FoodNest update'}</small>
       </button>)}
     </div> : <div className="empty">No notifications require attention.</div>}
     {data && <Pagination page={data.number} totalPages={data.totalPages} onChange={setPage} />}

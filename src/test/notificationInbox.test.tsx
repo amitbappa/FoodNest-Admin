@@ -6,7 +6,8 @@ import type { FoodNestNotification, NotificationPage } from '../types/notificati
 
 const notification: FoodNestNotification = {
   id: 'event-id', type: 'STORE_NEW_ORDER', title: 'New order', body: 'Order FN-41 is ready for acceptance.',
-  orderId: 41, orderChannel: 'FOOD', read: false, createdAt: '2026-09-02T10:00:00',
+  orderId: 41, orderChannel: 'FOOD', aggregateType: 'ORDER', aggregateId: 41,
+  read: false, createdAt: '2026-09-02T10:00:00',
 }
 const page = (items: FoodNestNotification[]): NotificationPage => ({
   content: items, number: 0, size: 20, totalElements: items.length, totalPages: 1,

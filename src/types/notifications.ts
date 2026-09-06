@@ -11,14 +11,19 @@ export type NotificationType =
   | 'CUSTOMER_RIDER_ASSIGNED' | 'CUSTOMER_ORDER_PICKED_UP' | 'CUSTOMER_ORDER_OUT_FOR_DELIVERY'
   | 'STORE_RIDER_ASSIGNED' | 'STORE_ORDER_PICKED_UP'
   | 'RIDER_ASSIGNMENT_CREATED' | 'RIDER_ASSIGNMENT_CANCELLED'
+  | 'SELLER_APPLICATION_SUBMITTED' | 'SELLER_APPLICATION_UNDER_REVIEW'
+  | 'SELLER_APPLICATION_APPROVED' | 'SELLER_APPLICATION_REJECTED'
+  | 'ADMIN_NEW_SELLER_APPLICATION'
 
 export interface FoodNestNotification {
   id: string
   type: NotificationType
   title: string
   body: string
-  orderId: number
+  orderId: number | null
   orderChannel: OrderChannel | null
+  aggregateType: 'ORDER' | 'SELLER_APPLICATION' | string
+  aggregateId: number
   read: boolean
   createdAt: string
 }
