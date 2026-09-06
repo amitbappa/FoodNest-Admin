@@ -33,9 +33,16 @@ import { RiderLoginPage } from './pages/RiderLoginPage'
 import { RiderDeliveriesPage } from './pages/RiderDeliveriesPage'
 import { RiderDeliveryDetailPage } from './pages/RiderDeliveryDetailPage'
 import { RiderNotificationsPage } from './pages/RiderNotificationsPage'
+import { SellerAuthProvider } from './auth/SellerAuthContext'
+import { SellerProtectedRoute } from './routes/SellerProtectedRoute'
+import { SellerLayout } from './layout/SellerLayout'
+import { SellerLoginPage } from './pages/SellerLoginPage'
+import { SellerApplicationPage } from './pages/SellerApplicationPage'
+import { SellerApplicationsPage } from './pages/SellerApplicationsPage'
+import { SellerApplicationDetailPage } from './pages/SellerApplicationDetailPage'
 
 export function App() {
-  return <BrowserRouter><AuthProvider><StoreOperatorAuthProvider><RiderAuthProvider><Routes>
+  return <BrowserRouter><AuthProvider><StoreOperatorAuthProvider><RiderAuthProvider><SellerAuthProvider><Routes>
     <Route path="/login" element={<LoginPage />} />
     <Route path="/forbidden" element={<ForbiddenPage />} />
     <Route element={<ProtectedRoute />}><Route element={<AdminLayout />}>
@@ -47,6 +54,8 @@ export function App() {
       <Route path="orders" element={<OrdersPage />} />
       <Route path="notifications" element={<AdminNotificationsPage />} />
       <Route path="riders" element={<RidersPage />} />
+      <Route path="seller-applications" element={<SellerApplicationsPage />} />
+      <Route path="seller-applications/:applicationId" element={<SellerApplicationDetailPage />} />
       <Route path="catalog-audit" element={<CatalogAuditPage />} />
     </Route></Route>
     <Route path="/store-operator/login" element={<StoreOperatorLoginPage />} />
@@ -68,6 +77,13 @@ export function App() {
       <Route path="deliveries/:deliveryId" element={<RiderDeliveryDetailPage />} />
       <Route path="notifications" element={<RiderNotificationsPage />} />
     </Route></Route>
+    <Route path="/seller/login" element={<SellerLoginPage />} />
+    <Route element={<SellerProtectedRoute />}><Route path="/seller" element={<SellerLayout />}>
+      <Route index element={<SellerApplicationPage />} />
+      <Route path="apply" element={<SellerApplicationPage />} />
+      <Route path="application" element={<SellerApplicationPage />} />
+      <Route path="application/:applicationId" element={<SellerApplicationPage />} />
+    </Route></Route>
     <Route path="*" element={<NotFoundPage />} />
-  </Routes></RiderAuthProvider></StoreOperatorAuthProvider></AuthProvider></BrowserRouter>
+  </Routes></SellerAuthProvider></RiderAuthProvider></StoreOperatorAuthProvider></AuthProvider></BrowserRouter>
 }

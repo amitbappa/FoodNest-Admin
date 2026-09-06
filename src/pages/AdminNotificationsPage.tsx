@@ -11,6 +11,8 @@ export function AdminNotificationsPage() {
     load={useCallback((page: number) => adminNotificationsApi.list(page), [])}
     markRead={useCallback((id: string) => adminNotificationsApi.markRead(id), [])}
     markAllRead={useCallback(() => adminNotificationsApi.markAllRead(), [])}
-    onOpenOrder={useCallback((notification) => navigate(`/orders?orderId=${notification.orderId}`), [navigate])}
+    onOpenOrder={useCallback((notification) => notification.aggregateType === 'SELLER_APPLICATION'
+      ? navigate(`/seller-applications/${notification.aggregateId}`)
+      : notification.orderId && navigate(`/orders?orderId=${notification.orderId}`), [navigate])}
   />
 }

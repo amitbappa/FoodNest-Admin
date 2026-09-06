@@ -16,6 +16,6 @@ export function StoreOperatorNotificationsPage() {
     title={`${store.name} notifications`}
     description="New orders and operational changes for this Store."
     load={load} markRead={markRead} markAllRead={markAll}
-    onOpenOrder={(notification) => navigate(`/store-operator/stores/${id}/orders/${notification.orderId}`)}
+    onOpenOrder={(notification) => { if (notification.orderId) navigate(`/store-operator/stores/${id}/orders/${notification.orderId}`) }}
   />
 }
