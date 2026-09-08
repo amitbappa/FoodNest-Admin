@@ -2,6 +2,7 @@ import { bearerApiRequest } from './client'
 import type { DailyCatalogUpdate, StoreOperatorLoginResponse, StoreOperatorOrderDetail, StoreOperatorOrderPage, StoreOperatorProductCreate, StoreOperatorProductPage, StoreOperatorProductUpdate, StoreOperatorStore, StoreOperatorStoreUpdate, StoreOperatorTransitionResponse, StoreOperatorVariantRequest, StoreFulfillmentStatus } from '../types/storeOperator'
 import type { StoreDeliveryStatus } from '../types/delivery'
 import type { Category, Product, ProductVariant } from '../types/catalog'
+import { storeFinancialApi } from './financialApi'
 
 const query = (params: Record<string, string | number | undefined>) => {
   const value = new URLSearchParams()
@@ -21,6 +22,8 @@ export const storeOperatorApi = {
   stores: (token: string) => bearerApiRequest<StoreOperatorStore[]>('/api/store-operator/stores', token),
   store: (token: string, storeId: number) => bearerApiRequest<StoreOperatorStore>(`/api/store-operator/stores/${storeId}`, token),
   updateStore: (token: string, storeId: number, request: StoreOperatorStoreUpdate) => bearerApiRequest<StoreOperatorStore>(`/api/store-operator/stores/${storeId}`, token, { method: 'PATCH', body: JSON.stringify(request) }),
+  financialSettings: storeFinancialApi.get,
+  updateFinancialSettings: storeFinancialApi.update,
   categories: (token: string, storeId: number) => bearerApiRequest<Category[]>(`/api/store-operator/stores/${storeId}/categories`, token),
   products: (token: string, storeId: number, page = 0, size = 100) => bearerApiRequest<StoreOperatorProductPage>(`/api/store-operator/stores/${storeId}/products${query({ page, size, sort: 'name' })}`, token),
   product: (token: string, storeId: number, productId: number) => bearerApiRequest<Product>(`/api/store-operator/stores/${storeId}/products/${productId}`, token),

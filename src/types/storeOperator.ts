@@ -10,6 +10,7 @@ export interface StoreOperatorStore {
   active: boolean; acceptingOrders: boolean
   currency: string; description: string | null; imageUrl: string | null
   operationalStatus: StoreOperationalStatus; role: StoreOperatorRole
+  deliveryFee?: number; freeDeliveryThreshold?: number | null
 }
 
 export interface StoreOperatorStoreUpdate {
