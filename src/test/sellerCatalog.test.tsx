@@ -43,6 +43,54 @@ function baseFetch(store = managerStore) {
 }
 
 describe('Seller catalog management frontend', () => {
+  it('lets a Store Manager update only the assigned Store delivery settings', async () => {
+    window.history.replaceState({}, '', '/store-operator/stores/1')
+    const configured = { ...managerStore, deliveryFee: 40, freeDeliveryThreshold: 800 }
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input)
+      if (url === '/api/admin/session/me') return json({}, 401)
+      if (url === '/api/store-operator/stores') return json([configured])
+      if (url === '/api/store-operator/stores/1') return json(configured)
+      if (url === '/api/store-operator/stores/1/financial-settings' && init?.method === 'PUT') {
+        return json({ storeId: 1, currency: 'INR', deliveryFee: 50, freeDeliveryThreshold: 900 })
+      }
+      return json({}, 404)
+    })
+
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Delivery settings' })).toBeVisible()
+    const user = userEvent.setup()
+    await user.clear(screen.getByLabelText('Delivery fee (INR)'))
+    await user.type(screen.getByLabelText('Delivery fee (INR)'), '50')
+    await user.clear(screen.getByLabelText('Free-delivery threshold (INR)'))
+    await user.type(screen.getByLabelText('Free-delivery threshold (INR)'), '900')
+    await user.click(screen.getByRole('button', { name: 'Save Delivery Settings' }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/api/store-operator/stores/1/financial-settings',
+      expect.objectContaining({ method: 'PUT' }),
+    ))
+    const request = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/financial-settings'))?.[1]
+    expect(JSON.parse(String(request?.body))).toEqual({ deliveryFee: 50, freeDeliveryThreshold: 900 })
+  })
+
+  it('keeps Store Staff delivery settings read-only', async () => {
+    window.history.replaceState({}, '', '/store-operator/stores/1')
+    const staff = { ...managerStore, role: 'STORE_STAFF', deliveryFee: 40, freeDeliveryThreshold: 800 }
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url === '/api/admin/session/me') return json({}, 401)
+      if (url === '/api/store-operator/stores') return json([staff])
+      if (url === '/api/store-operator/stores/1') return json(staff)
+      return json({}, 404)
+    })
+
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Delivery settings' })).toBeVisible()
+    expect(screen.getByText('40 INR')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Save Delivery Settings' })).not.toBeInTheDocument()
+  })
+
   it('updates only manager-editable Store fields and preserves server-owned identity/currency', async () => {
     window.history.replaceState({}, '', '/store-operator/stores/1')
     const fetchMock = baseFetch()

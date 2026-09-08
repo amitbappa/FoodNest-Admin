@@ -33,6 +33,8 @@ export interface AdminOrderDetail {
   storeName: string | null; storeType: StoreType | null; createdAt: string; updatedAt: string
   totalAmount: number; itemTotal: number; optionTotal: number; deliveryFee: number
   handlingFee: number; tax: number; discount: number; payableAmount: number; currency: string
+  discountedMerchandiseSubtotal?: number; taxName?: string; taxRate?: number
+  platformFee?: number; receiptNumber?: string
   shippingAddress: OrderAddress | null; deliveryInstructions: string | null
   estimatedPreparationMinutes: number; items: AdminOrderItem[]; statusHistory: AdminOrderHistory[]
   shipmentId: number | null; shipmentCarrier: string | null; shipmentTrackingNumber: string | null

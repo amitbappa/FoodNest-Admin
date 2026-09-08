@@ -11,10 +11,10 @@ import type { OrderChannel, Store, StoreRequest, StoreType } from '../types/cata
 import { labelEnum, money, validImageUrl } from '../utils/format'
 
 const storeTypes: StoreType[] = ['RESTAURANT', 'MARKET', 'GROCERY', 'MEAT_SHOP', 'FISH_MARKET']
-const empty: StoreRequest = { code: '', name: '', type: 'RESTAURANT', description: '', imageUrl: '', active: true, acceptingOrders: true, minimumOrderAmount: 0, deliveryFee: 0, handlingFee: 0, estimatedPreparationMinutes: 20 }
+const empty: StoreRequest = { code: '', name: '', type: 'RESTAURANT', description: '', imageUrl: '', active: true, acceptingOrders: true, minimumOrderAmount: 0, deliveryFee: 0, freeDeliveryThreshold: null, handlingFee: 0, estimatedPreparationMinutes: 20 }
 
 function StoreForm({ store, onClose, onSaved }: { store?: Store; onClose(): void; onSaved(message: string): void }) {
-  const [form, setForm] = useState<StoreRequest>(store ? { code: store.code, name: store.name, type: store.type, description: store.description ?? '', imageUrl: store.imageUrl ?? '', active: store.active, acceptingOrders: store.acceptingOrders, minimumOrderAmount: store.minimumOrderAmount, deliveryFee: store.deliveryFee, handlingFee: store.handlingFee, estimatedPreparationMinutes: store.estimatedPreparationMinutes } : empty)
+  const [form, setForm] = useState<StoreRequest>(store ? { code: store.code, name: store.name, type: store.type, description: store.description ?? '', imageUrl: store.imageUrl ?? '', active: store.active, acceptingOrders: store.acceptingOrders, minimumOrderAmount: store.minimumOrderAmount, deliveryFee: store.deliveryFee, freeDeliveryThreshold: store.freeDeliveryThreshold, handlingFee: store.handlingFee, estimatedPreparationMinutes: store.estimatedPreparationMinutes } : empty)
   const [saving, setSaving] = useState(false); const [error, setError] = useState('')
   const set = <K extends keyof StoreRequest>(key: K, value: StoreRequest[K]) => setForm((old) => ({ ...old, [key]: value }))
   const submit = async (event: React.FormEvent) => {
@@ -35,7 +35,8 @@ function StoreForm({ store, onClose, onSaved }: { store?: Store; onClose(): void
       <div className="field"><label htmlFor="prep">Preparation minutes *</label><input id="prep" type="number" min="0" required value={form.estimatedPreparationMinutes} onChange={(e) => set('estimatedPreparationMinutes', Number(e.target.value))} /></div>
       <div className="field"><label htmlFor="minimum">Minimum order (INR) *</label><input id="minimum" type="number" min="0" step="0.01" required value={form.minimumOrderAmount} onChange={(e) => set('minimumOrderAmount', Number(e.target.value))} /></div>
       <div className="field"><label htmlFor="delivery">Delivery fee (INR) *</label><input id="delivery" type="number" min="0" step="0.01" required value={form.deliveryFee} onChange={(e) => set('deliveryFee', Number(e.target.value))} /></div>
-      <div className="field"><label htmlFor="handling">Handling fee (INR) *</label><input id="handling" type="number" min="0" step="0.01" required value={form.handlingFee} onChange={(e) => set('handlingFee', Number(e.target.value))} /></div>
+      <div className="field"><label htmlFor="free-delivery">Free-delivery threshold (INR)</label><input id="free-delivery" type="number" min="0" step="0.01" value={form.freeDeliveryThreshold ?? ''} onChange={(e) => set('freeDeliveryThreshold', e.target.value === '' ? null : Number(e.target.value))} /></div>
+      <div className="field"><label htmlFor="handling">Legacy handling fee (INR) *</label><input id="handling" type="number" min="0" step="0.01" required value={form.handlingFee} onChange={(e) => set('handlingFee', Number(e.target.value))} /></div>
       <div className="field full"><label htmlFor="store-description">Description</label><textarea id="store-description" maxLength={1000} value={form.description ?? ''} onChange={(e) => set('description', e.target.value)} /></div>
       <ImageField value={form.imageUrl ?? ''} onChange={(value) => set('imageUrl', value)} />
       <label className="checkbox"><input type="checkbox" checked={form.active} onChange={(e) => set('active', e.target.checked)} /> Active</label>

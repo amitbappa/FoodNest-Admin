@@ -7,7 +7,7 @@ export type StoreOperationalStatus = 'OPEN' | 'CLOSED' | 'TEMPORARILY_UNAVAILABL
 export interface Store {
   id: number; code: string; name: string; type: StoreType; orderChannel: OrderChannel
   description: string | null; imageUrl: string | null; active: boolean; acceptingOrders: boolean
-  minimumOrderAmount: number; deliveryFee: number; handlingFee: number
+  minimumOrderAmount: number; deliveryFee: number; freeDeliveryThreshold?: number | null; handlingFee: number
   estimatedPreparationMinutes: number; createdAt: string; updatedAt: string
   currency?: string; operationalStatus?: StoreOperationalStatus
 }

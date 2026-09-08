@@ -41,6 +41,7 @@ import { SellerApplicationPage } from './pages/SellerApplicationPage'
 import { SellerApplicationsPage } from './pages/SellerApplicationsPage'
 import { SellerApplicationDetailPage } from './pages/SellerApplicationDetailPage'
 import { PromotionsPage } from './pages/PromotionsPage'
+import { FinancialSettingsPage } from './pages/FinancialSettingsPage'
 
 export function App() {
   return <BrowserRouter><AuthProvider><StoreOperatorAuthProvider><RiderAuthProvider><SellerAuthProvider><Routes>
@@ -58,6 +59,7 @@ export function App() {
       <Route path="seller-applications" element={<SellerApplicationsPage />} />
       <Route path="seller-applications/:applicationId" element={<SellerApplicationDetailPage />} />
       <Route path="promotions" element={<PromotionsPage admin />} />
+      <Route path="financial-settings" element={<FinancialSettingsPage />} />
       <Route path="catalog-audit" element={<CatalogAuditPage />} />
     </Route></Route>
     <Route path="/store-operator/login" element={<StoreOperatorLoginPage />} />
