@@ -71,6 +71,22 @@ describe('Store Operator frontend', () => {
     expect(screen.queryByRole('button', { name: /collect|mark paid/i })).not.toBeInTheDocument()
   })
 
+  it('keeps promotion writes unavailable to Store Staff', async () => {
+    sessionStorage.setItem('foodnest_store_operator_token', 'test-token')
+    window.history.replaceState({}, '', '/store-operator/stores/1/promotions')
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url === '/api/admin/session/me') return json({}, 401)
+      if (url === '/api/store-operator/stores') return json([{ ...store, role: 'STORE_STAFF' }])
+      if (url.includes('/stores/1/promotions')) return json({ content: [], number: 0, size: 20, totalElements: 0, totalPages: 0 })
+      return json({}, 401)
+    })
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Promotions' })).toBeVisible()
+    expect(screen.getByText(/Store Staff cannot change them/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Create coupon' })).not.toBeInTheDocument()
+  })
+
   it('shows Rider handoff read only without assignment or collection controls', async () => {
     sessionStorage.setItem('foodnest_store_operator_token', 'test-token'); window.history.replaceState({}, '', '/store-operator/stores/1/orders/2')
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
