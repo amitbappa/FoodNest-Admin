@@ -6,10 +6,11 @@ import { OrdersPage } from '../pages/OrdersPage'
 import type { AdminOrderDetail, AdminOrderSummary } from '../types/orders'
 import { ApiError } from '../api/client'
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn(), cancel: vi.fn(), ship: vi.fn(), collectCod: vi.fn(), deliver: vi.fn(), stores: vi.fn() }))
+const mocks = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn(), settlement: vi.fn(), cancel: vi.fn(), ship: vi.fn(), collectCod: vi.fn(), deliver: vi.fn(), stores: vi.fn() }))
 const deliveryMocks = vi.hoisted(() => ({ current: vi.fn(), assign: vi.fn(), reassign: vi.fn(), cancel: vi.fn(), riders: vi.fn() }))
 vi.mock('../api/ordersApi', () => ({ ordersApi: { list: mocks.list, detail: mocks.detail, cancel: mocks.cancel, ship: mocks.ship, collectCod: mocks.collectCod, deliver: mocks.deliver } }))
 vi.mock('../api/catalogApi', () => ({ storesApi: { list: mocks.stores } }))
+vi.mock('../api/settlementsApi', () => ({ adminSettlementsApi: { order: mocks.settlement } }))
 vi.mock('../api/deliveryApi', () => ({
   deliveryAssignmentsApi: { current: deliveryMocks.current, assign: deliveryMocks.assign, reassign: deliveryMocks.reassign, cancel: deliveryMocks.cancel },
   ridersApi: { list: deliveryMocks.riders },
@@ -19,11 +20,12 @@ const summary: AdminOrderSummary = { id: 7, orderNumber: 'ORD-700', status: 'CRE
 const detail: AdminOrderDetail = { ...summary, orderType: 'FOOD_ORDER', updatedAt: '2026-08-15T10:05:00', itemTotal: 180, optionTotal: 10, deliveryFee: 10, handlingFee: 5, tax: 5, discount: 0, shippingAddress: { fullName: 'QA Customer', phone: '9000000000', addressLine1: 'QA Street', addressLine2: null, city: 'Mumbai', state: 'MH', postalCode: '400001', country: 'India' }, deliveryInstructions: 'Ring bell', estimatedPreparationMinutes: 25, items: [{ productId: 2, variantId: 4, productName: 'Paneer Meal', variantName: 'Regular', imageUrl: null, quantity: 1, quantityValue: 1, unitType: 'PORTION', unitPrice: 180, optionTotal: 10, lineTotal: 190, selectedOptionsSnapshot: '["Spicy"]' }], statusHistory: [{ status: 'CREATED', createdAt: '2026-08-15T10:00:00' }], shipmentId: null, shipmentCarrier: null, shipmentTrackingNumber: null, shippedAt: null, deliveredAt: null, paymentId: 5, paymentProvider: 'RAZORPAY', providerOrderReference: 'order_safe_700', providerPaymentReference: 'pay_safe_700', refundStatus: 'PENDING', refundedAmount: null, refundReference: 'rfnd_safe_700', paymentCreatedAt: '2026-08-15T10:00:00', paymentUpdatedAt: '2026-08-15T10:05:00' }
 const page = (content: AdminOrderSummary[], totalPages = 1) => ({ content, number: 0, size: 20, totalElements: content.length, totalPages })
 const store = { id: 3, name: 'Green Kitchen', code: 'GREEN', type: 'RESTAURANT', orderChannel: 'FOOD', description: '', imageUrl: '', active: true, acceptingOrders: true, minimumOrderAmount: 0, deliveryFee: 0, handlingFee: 0, estimatedPreparationMinutes: 20, createdAt: '', updatedAt: '' }
+const settlement = { orderId: 7, orderNumber: 'ORD-700', currency: 'INR', customerPayableTotal: 210, sellerMerchandiseCredit: 190, platformPromotionCredit: 0, promotionFunding: 'NONE', sellerDeliveryCredit: 10, sellerTaxCredit: 0, commissionRatePercent: 10, platformCommission: 19, netSellerPayable: 181, settlementStatus: 'PENDING', payoutBatchId: null }
 
 beforeEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockReset())
   Object.values(deliveryMocks).forEach((mock) => mock.mockReset())
-  mocks.list.mockResolvedValue(page([summary])); mocks.detail.mockResolvedValue(detail); mocks.stores.mockResolvedValue({ ...page([]), content: [store] })
+  mocks.list.mockResolvedValue(page([summary])); mocks.detail.mockResolvedValue(detail); mocks.settlement.mockResolvedValue(settlement); mocks.stores.mockResolvedValue({ ...page([]), content: [store] })
   mocks.cancel.mockResolvedValue(undefined); mocks.ship.mockResolvedValue(undefined); mocks.collectCod.mockResolvedValue(undefined); mocks.deliver.mockResolvedValue(undefined)
   deliveryMocks.current.mockRejectedValue(new ApiError(404, 'Delivery assignment not found')); deliveryMocks.riders.mockResolvedValue(page([]))
   vi.spyOn(window, 'confirm').mockReturnValue(true)
@@ -63,7 +65,7 @@ describe('Platform Admin Orders', () => {
 
   it('renders detail, items, authoritative totals, payment, shipment and history', async () => {
     render(<MemoryRouter><OrdersPage /></MemoryRouter>); await userEvent.click(await screen.findByRole('button', { name: 'View' })); const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('Paneer Meal')).toBeVisible(); expect(within(dialog).getByText('Ring bell')).toBeVisible(); expect(within(dialog).getByText('Payment')).toBeVisible(); expect(within(dialog).getByText('Refund — read only')).toBeVisible(); expect(within(dialog).getByText('order_safe_700')).toBeVisible(); expect(within(dialog).getByText('pay_safe_700')).toBeVisible(); expect(within(dialog).getByText('rfnd_safe_700')).toBeVisible(); expect(within(dialog).getByText('Status history')).toBeVisible(); expect(within(dialog).getByRole('region', { name: 'Order financial breakdown' })).toBeVisible(); expect(within(dialog).getAllByText('₹210.00')).toHaveLength(2); expect(within(dialog).queryByText('No payment record')).not.toBeInTheDocument(); expect(within(dialog).queryByRole('button', { name: /mark paid|mark refunded/i })).not.toBeInTheDocument()
+    expect(within(dialog).getByText('Paneer Meal')).toBeVisible(); expect(within(dialog).getByText('Ring bell')).toBeVisible(); expect(within(dialog).getByText('Payment')).toBeVisible(); expect(within(dialog).getByText('Refund — read only')).toBeVisible(); expect(within(dialog).getByText('order_safe_700')).toBeVisible(); expect(within(dialog).getByText('pay_safe_700')).toBeVisible(); expect(within(dialog).getByText('rfnd_safe_700')).toBeVisible(); expect(within(dialog).getByText('Status history')).toBeVisible(); expect(within(dialog).getByRole('region', { name: 'Order financial breakdown' })).toBeVisible(); expect(within(dialog).getByRole('region', { name: 'Seller settlement breakdown' })).toBeVisible(); expect(within(dialog).getByText('₹181.00')).toBeVisible(); expect(within(dialog).getAllByText('₹210.00')).toHaveLength(2); expect(within(dialog).queryByText('No payment record')).not.toBeInTheDocument(); expect(within(dialog).queryByRole('button', { name: /mark paid|mark refunded/i })).not.toBeInTheDocument()
   })
 
   it('confirms safe cancellation, reports backend failure, and disables duplicate submission', async () => {

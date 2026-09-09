@@ -6,6 +6,7 @@ import { App } from '../App'
 const store = { id: 1, code: 'FOOD-1', name: 'Green Kitchen', type: 'RESTAURANT', channel: 'FOOD', active: true, acceptingOrders: true, currency: 'INR', description: 'Fresh meals', imageUrl: null, operationalStatus: 'OPEN', role: 'STORE_MANAGER' }
 const summary = { id: 2, orderNumber: 'FN-2', status: 'CONFIRMED', fulfillmentStatus: 'PENDING_ACCEPTANCE', channel: 'FOOD', storeId: 1, storeName: 'Green Kitchen', customerName: 'Customer', createdAt: '2026-01-01T10:00:00', totalAmount: 100, payableAmount: 100, currency: 'INR', paymentMethod: 'RAZORPAY', paymentStatus: 'SUCCESS', paymentCurrency: 'INR', paymentAmount: 100 }
 const detail = { ...summary, orderType: 'FOOD_ORDER', updatedAt: summary.createdAt, storeType: 'RESTAURANT', itemTotal: 100, optionTotal: 0, deliveryFee: 0, handlingFee: 0, tax: 0, discount: 0, shippingAddress: null, deliveryInstructions: null, estimatedPreparationMinutes: 20, items: [{ productId: 1, variantId: 1, productName: 'Meal', variantName: 'Regular', imageUrl: null, quantity: 1, quantityValue: null, unitType: null, unitPrice: 100, optionTotal: 0, lineTotal: 100, selectedOptionsSnapshot: '[]' }], statusHistory: [], shipmentId: null, shipmentCarrier: null, shipmentTrackingNumber: null, shippedAt: null, deliveredAt: null, paymentId: 1, paymentProvider: 'RAZORPAY', providerOrderReference: 'order_safe_2', providerPaymentReference: 'pay_safe_2', refundStatus: 'NONE', refundedAmount: null, refundReference: null, paymentCreatedAt: summary.createdAt, paymentUpdatedAt: summary.createdAt }
+const settlement = { orderId: 2, orderNumber: 'FN-2', currency: 'INR', customerPayableTotal: 100, sellerMerchandiseCredit: 100, platformPromotionCredit: 0, promotionFunding: 'NONE', sellerDeliveryCredit: 0, sellerTaxCredit: 0, commissionRatePercent: 10, platformCommission: 10, netSellerPayable: 90, settlementStatus: 'PENDING', payoutBatchId: null }
 const json = (value: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } }))
 
 beforeEach(() => { sessionStorage.clear(); window.history.replaceState({}, '', '/store-operator'); vi.restoreAllMocks() })
@@ -15,6 +16,7 @@ function mockOperatorFetch() {
     const url = String(input)
     if (url === '/api/admin/session/me') return json({}, 401)
     if (url === '/api/store-operator/stores') return json([store])
+    if (url.endsWith('/settlements/orders/2')) return json(settlement)
     if (url.includes('/orders/2/fulfillment-status')) {
       expect(init?.method).toBe('PATCH')
       expect(JSON.parse(String(init?.body))).toEqual({ status: 'ACCEPTED' })
@@ -59,6 +61,7 @@ describe('Store Operator frontend', () => {
       const url = String(input)
       if (url === '/api/admin/session/me') return json({}, 401)
       if (url === '/api/store-operator/stores') return json([store])
+      if (url.endsWith('/settlements/orders/2')) return json(settlement)
       if (url.endsWith('/orders/2')) return json(codDetail)
       if (url.endsWith('/orders/2/delivery')) return json({ message: 'Delivery assignment not found' }, 404)
       return json({}, 401)
@@ -87,12 +90,26 @@ describe('Store Operator frontend', () => {
     expect(screen.queryByRole('button', { name: 'Create coupon' })).not.toBeInTheDocument()
   })
 
+  it('shows earnings only to Store Managers and renders read-only balances', async () => {
+    sessionStorage.setItem('foodnest_store_operator_token', 'test-token')
+    window.history.replaceState({}, '', '/store-operator/stores/1/settlements')
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url=String(input); if(url==='/api/admin/session/me')return json({},401);if(url==='/api/store-operator/stores')return json([store])
+      if(url.endsWith('/settlements/summary'))return json({storeId:1,storeName:'Green Kitchen',currency:'INR',pendingBalance:100,availableBalance:750,inPayoutBalance:0,paidTotal:500,reversedTotal:0})
+      if(url.includes('/settlements/ledger'))return json({content:[],number:0,size:100,totalElements:0,totalPages:0})
+      if(url.includes('/settlements/payouts'))return json({content:[],number:0,size:100,totalElements:0,totalPages:0})
+      return json({},401)
+    })
+    render(<App/>);expect(await screen.findByRole('heading',{name:'Earnings / Settlements'})).toBeVisible();expect(screen.getByText('₹750.00')).toBeVisible();expect(screen.queryByRole('button',{name:/create payout|mark paid/i})).not.toBeInTheDocument()
+  })
+
   it('shows Rider handoff read only without assignment or collection controls', async () => {
     sessionStorage.setItem('foodnest_store_operator_token', 'test-token'); window.history.replaceState({}, '', '/store-operator/stores/1/orders/2')
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = String(input)
       if (url === '/api/admin/session/me') return json({}, 401)
       if (url === '/api/store-operator/stores') return json([store])
+      if (url.endsWith('/settlements/orders/2')) return json(settlement)
       if (url.endsWith('/orders/2/delivery')) return json({ assignmentId: 8, status: 'PICKED_UP', riderDisplayName: 'Rider Eight', assignedAt: detail.createdAt, pickedUpAt: detail.updatedAt, outForDeliveryAt: null, deliveredAt: null })
       if (url.endsWith('/orders/2')) return json({ ...detail, fulfillmentStatus: 'READY_FOR_PICKUP' })
       return json({}, 401)
@@ -100,6 +117,13 @@ describe('Store Operator frontend', () => {
     render(<App />)
     expect(await screen.findByText('Rider Eight')).toBeVisible(); expect(screen.getByText('Picked Up')).toBeVisible()
     expect(screen.queryByRole('button', { name: /assign rider|collect cod/i })).not.toBeInTheDocument()
+  })
+
+  it('shows the immutable order settlement breakdown to Store Managers', async () => {
+    sessionStorage.setItem('foodnest_store_operator_token', 'test-token'); window.history.replaceState({}, '', '/store-operator/stores/1/orders/2')
+    mockOperatorFetch(); render(<App />)
+    expect(await screen.findByRole('region', { name: 'Seller settlement breakdown' })).toBeVisible()
+    expect(screen.getByText('₹90.00')).toBeVisible()
   })
 
   it('handles inaccessible Store URLs without exposing data', async () => {

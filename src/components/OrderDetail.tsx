@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { ordersApi } from '../api/ordersApi'
 import type { AdminOrderDetail as OrderDetailType } from '../types/orders'
+import type { OrderSettlementBreakdown } from '../types/settlements'
 import { labelEnum, money, paymentMethodLabel, paymentStatusLabel } from '../utils/format'
 import { Feedback } from './Feedback'
 import { Modal } from './Modal'
@@ -20,7 +21,7 @@ function ShipForm({ orderId, onClose, onDone }: { orderId: number; onClose(): vo
   </form></Modal>
 }
 
-export function OrderDetail({ order, onClose, onChanged }: { order: OrderDetailType; onClose(): void; onChanged(message: string): void }) {
+export function OrderDetail({ order, settlement, onClose, onChanged }: { order: OrderDetailType; settlement: OrderSettlementBreakdown | null; onClose(): void; onChanged(message: string): void }) {
   const [submitting, setSubmitting] = useState<'cancel' | 'collect' | 'deliver' | null>(null); const [shipping, setShipping] = useState(false); const [error, setError] = useState('')
   const [hasActiveAssignment, setHasActiveAssignment] = useState<boolean | null>(null)
   const assignmentChanged = useCallback((active: boolean) => setHasActiveAssignment(active), [])
@@ -77,6 +78,8 @@ export function OrderDetail({ order, onClose, onChanged }: { order: OrderDetailT
     <h3>Items</h3><div className="table-wrap"><table><thead><tr><th>Product</th><th>Variant</th><th>Quantity</th><th>Unit price</th><th>Options</th><th>Line total</th></tr></thead><tbody>{order.items.map((item, index) => <tr key={`${item.productId ?? 'snapshot'}-${item.variantId ?? index}`}><td>{item.productName}</td><td>{item.variantName ?? '—'}</td><td>{item.quantity}{item.quantityValue != null && item.unitType ? <small>{item.quantityValue} {labelEnum(item.unitType)}</small> : null}</td><td>{money(item.unitPrice, currency)}</td><td>{item.optionTotal ? money(item.optionTotal, currency) : '—'}<small>{item.selectedOptionsSnapshot && item.selectedOptionsSnapshot !== '[]' ? item.selectedOptionsSnapshot : 'No selected options'}</small></td><td>{money(item.lineTotal, currency)}</td></tr>)}</tbody></table></div>
 
     <section className="totals" aria-label="Order financial breakdown"><h3>{order.receiptNumber ? `Receipt ${order.receiptNumber}` : 'Historical order breakdown'}</h3><dl><dt>Merchandise subtotal</dt><dd>{money(order.itemTotal + order.optionTotal, currency)}</dd><dt>Discount</dt><dd>−{money(order.discount, currency)}</dd><dt>Discounted subtotal</dt><dd>{money(order.discountedMerchandiseSubtotal ?? order.itemTotal + order.optionTotal - order.discount, currency)}</dd><dt>{order.taxName ?? 'Tax'} ({order.taxRate ?? 0}%)</dt><dd>{money(order.tax, currency)}</dd><dt>Delivery fee</dt><dd>{money(order.deliveryFee, currency)}</dd><dt>Platform fee</dt><dd>{money(order.platformFee ?? 0, currency)}</dd>{order.handlingFee > 0 && <><dt>Legacy handling fee</dt><dd>{money(order.handlingFee, currency)}</dd></>}<dt>Total paid/due</dt><dd><strong>{money(order.payableAmount, currency)}</strong></dd></dl></section>
+
+    {settlement && <section className="totals" aria-label="Seller settlement breakdown"><h3>Seller settlement</h3><dl><dt>Seller merchandise credit</dt><dd>{money(settlement.sellerMerchandiseCredit, settlement.currency)}</dd><dt>Promotion funding</dt><dd>{labelEnum(settlement.promotionFunding)}</dd><dt>Platform-funded promotion credit</dt><dd>{money(settlement.platformPromotionCredit, settlement.currency)}</dd><dt>Seller delivery credit</dt><dd>{money(settlement.sellerDeliveryCredit, settlement.currency)}</dd><dt>Seller tax credit</dt><dd>{money(settlement.sellerTaxCredit, settlement.currency)}</dd><dt>Commission ({settlement.commissionRatePercent}%)</dt><dd>−{money(settlement.platformCommission, settlement.currency)}</dd><dt>Net seller earning</dt><dd><strong>{money(settlement.netSellerPayable, settlement.currency)}</strong></dd><dt>Settlement status</dt><dd>{labelEnum(settlement.settlementStatus)}</dd><dt>Payout batch</dt><dd>{settlement.payoutBatchId ?? '—'}</dd></dl></section>}
 
     <h3>Status history</h3>{order.statusHistory.length ? <ol className="timeline">{order.statusHistory.map((entry, index) => <li key={`${entry.status}-${entry.createdAt}-${index}`}><strong>{labelEnum(entry.status)}</strong><time>{dateTime(entry.createdAt)}</time></li>)}</ol> : <p className="empty">No status history recorded.</p>}
     {shipping && <ShipForm orderId={order.id} onClose={() => setShipping(false)} onDone={() => { setShipping(false); onChanged('Order shipped.') }} />}

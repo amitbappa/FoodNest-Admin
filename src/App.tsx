@@ -42,6 +42,8 @@ import { SellerApplicationsPage } from './pages/SellerApplicationsPage'
 import { SellerApplicationDetailPage } from './pages/SellerApplicationDetailPage'
 import { PromotionsPage } from './pages/PromotionsPage'
 import { FinancialSettingsPage } from './pages/FinancialSettingsPage'
+import { SettlementsPage } from './pages/SettlementsPage'
+import { StoreOperatorSettlementsPage } from './pages/StoreOperatorSettlementsPage'
 
 export function App() {
   return <BrowserRouter><AuthProvider><StoreOperatorAuthProvider><RiderAuthProvider><SellerAuthProvider><Routes>
@@ -60,6 +62,7 @@ export function App() {
       <Route path="seller-applications/:applicationId" element={<SellerApplicationDetailPage />} />
       <Route path="promotions" element={<PromotionsPage admin />} />
       <Route path="financial-settings" element={<FinancialSettingsPage />} />
+      <Route path="settlements" element={<SettlementsPage />} />
       <Route path="catalog-audit" element={<CatalogAuditPage />} />
     </Route></Route>
     <Route path="/store-operator/login" element={<StoreOperatorLoginPage />} />
@@ -75,6 +78,7 @@ export function App() {
       <Route path="stores/:storeId/orders/:orderId" element={<StoreOperatorOrderDetailPage />} />
       <Route path="stores/:storeId/notifications" element={<StoreOperatorNotificationsPage />} />
       <Route path="stores/:storeId/promotions" element={<PromotionsPage />} />
+      <Route path="stores/:storeId/settlements" element={<StoreOperatorSettlementsPage />} />
     </Route></Route>
     <Route path="/rider/login" element={<RiderLoginPage />} />
     <Route element={<RiderProtectedRoute />}><Route path="/rider" element={<RiderLayout />}>
