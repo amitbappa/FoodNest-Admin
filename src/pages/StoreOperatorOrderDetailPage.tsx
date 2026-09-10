@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { storeOperatorApi } from '../api/storeOperatorApi'
+import { storeSettlementsApi } from '../api/settlementsApi'
 import { useStoreOperatorAuth } from '../auth/StoreOperatorAuthContext'
 import { Feedback } from '../components/Feedback'
 import { labelEnum, money, paymentMethodLabel, paymentStatusLabel } from '../utils/format'
 import type { StoreFulfillmentStatus, StoreOperatorOrderDetail } from '../types/storeOperator'
 import type { StoreDeliveryStatus } from '../types/delivery'
+import type { OrderSettlementBreakdown } from '../types/settlements'
 
 const dateTime = (value: string | null) => value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—'
 const nextActions: Partial<Record<StoreFulfillmentStatus, Array<{ status: StoreFulfillmentStatus; label: string; danger?: boolean }>>> = {
@@ -16,19 +18,21 @@ const nextActions: Partial<Record<StoreFulfillmentStatus, Array<{ status: StoreF
 }
 
 export function StoreOperatorOrderDetailPage() {
-  const { token, refreshStores, logout } = useStoreOperatorAuth(); const { storeId, orderId } = useParams(); const navigate = useNavigate(); const sid = Number(storeId); const oid = Number(orderId)
+  const { token, stores, refreshStores, logout } = useStoreOperatorAuth(); const { storeId, orderId } = useParams(); const navigate = useNavigate(); const sid = Number(storeId); const oid = Number(orderId); const currentStore = stores.find((store) => store.id === sid)
   const [order, setOrder] = useState<StoreOperatorOrderDetail | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [reason, setReason] = useState('')
   const [delivery, setDelivery] = useState<StoreDeliveryStatus | null>(null)
+  const [settlement, setSettlement] = useState<OrderSettlementBreakdown | null>(null)
   const load = useCallback(async () => {
     if (!token || !sid || !oid) return; setLoading(true); setError('')
     try {
       setOrder(await storeOperatorApi.order(token, sid, oid))
+      setSettlement(currentStore?.role === 'STORE_MANAGER' ? await storeSettlementsApi.order(token, sid, oid) : null)
       try { setDelivery(await storeOperatorApi.delivery(token, sid, oid)) }
       catch (deliveryFailure) { if (deliveryFailure instanceof ApiError && deliveryFailure.status === 404) setDelivery(null); else throw deliveryFailure }
     }
     catch (failure) { if (failure instanceof ApiError && failure.status === 401) { logout(); navigate('/store-operator/login', { replace: true }); return } if (failure instanceof ApiError && failure.status === 404) { await refreshStores().catch(() => undefined); navigate('/store-operator', { replace: true, state: { message: 'Store or order is no longer available.' } }); return } setError(failure instanceof Error ? failure.message : 'Order could not be loaded') }
     finally { setLoading(false) }
-  }, [token, sid, oid, refreshStores, navigate, logout])
+  }, [token, sid, oid, currentStore?.role, refreshStores, navigate, logout])
   useEffect(() => { void load() }, [load])
   const transition = async (status: StoreFulfillmentStatus) => {
     if (!token || !order || busy) return
@@ -51,5 +55,6 @@ export function StoreOperatorOrderDetailPage() {
     <section className="detail-grid"><div><h2>Order</h2><dl><dt>ID</dt><dd>{order.id}</dd><dt>Created</dt><dd>{dateTime(order.createdAt)}</dd><dt>Updated</dt><dd>{dateTime(order.updatedAt)}</dd><dt>Channel</dt><dd>{order.channel}</dd><dt>Store</dt><dd>{order.storeName ?? '—'}</dd></dl></div><div><h2>Customer fulfillment</h2>{address ? <address>{address.fullName}<br />{address.phone}<br />{address.addressLine1}{address.addressLine2 && <><br />{address.addressLine2}</>}<br />{address.city}, {address.state} {address.postalCode}<br />{address.country}</address> : <p className="redacted">Fulfillment identity unavailable or redacted.</p>}<p><strong>Instructions:</strong> {order.deliveryInstructions ?? '—'}</p></div><div><h2>Payment — read only</h2><dl><dt>Provider</dt><dd>{order.paymentProvider ? labelEnum(order.paymentProvider) : 'None'}</dd><dt>Method</dt><dd>{paymentMethodLabel(order.paymentMethod)}</dd><dt>Status</dt><dd>{paymentStatusLabel(order.paymentMethod, order.paymentStatus, order.status)}</dd><dt>Amount</dt><dd>{order.paymentAmount == null ? '—' : money(order.paymentAmount, order.paymentCurrency)}</dd><dt>Provider payment</dt><dd>{order.providerPaymentReference ?? '—'}</dd><dt>Refund status</dt><dd>{labelEnum(order.refundStatus)}</dd><dt>Refunded amount</dt><dd>{order.refundedAmount == null ? '—' : money(order.refundedAmount, order.paymentCurrency)}</dd><dt>Refund reference</dt><dd>{order.refundReference ?? '—'}</dd></dl></div></section>
     <h2>Items</h2><div className="table-wrap"><table><thead><tr><th>Product</th><th>Variant</th><th>Quantity</th><th>Unit price</th><th>Line total</th></tr></thead><tbody>{order.items.map((item, index) => <tr key={`${item.productId ?? 'item'}-${item.variantId ?? index}`}><td>{item.productName}</td><td>{item.variantName ?? '—'}</td><td>{item.quantity}</td><td>{money(item.unitPrice, currency)}</td><td>{money(item.lineTotal, currency)}</td></tr>)}</tbody></table></div>
     <section className="totals"><h2>{order.receiptNumber ? `Receipt ${order.receiptNumber}` : 'Historical order breakdown'}</h2><dl><dt>Merchandise subtotal</dt><dd>{money(order.itemTotal + order.optionTotal, currency)}</dd><dt>Discount</dt><dd>−{money(order.discount, currency)}</dd><dt>Discounted subtotal</dt><dd>{money(order.discountedMerchandiseSubtotal ?? order.itemTotal + order.optionTotal - order.discount, currency)}</dd><dt>{order.taxName ?? 'Tax'} ({order.taxRate ?? 0}%)</dt><dd>{money(order.tax, currency)}</dd><dt>Delivery fee</dt><dd>{money(order.deliveryFee, currency)}</dd><dt>Platform fee</dt><dd>{money(order.platformFee ?? 0, currency)}</dd>{order.handlingFee > 0 && <><dt>Legacy handling fee</dt><dd>{money(order.handlingFee, currency)}</dd></>}<dt>Total paid/due</dt><dd><strong>{money(order.payableAmount, currency)}</strong></dd></dl></section>
+    {settlement && <section className="totals" aria-label="Seller settlement breakdown"><h2>Seller earnings for this order</h2><dl><dt>Seller merchandise credit</dt><dd>{money(settlement.sellerMerchandiseCredit, settlement.currency)}</dd><dt>Promotion funding</dt><dd>{labelEnum(settlement.promotionFunding)}</dd><dt>Platform-funded promotion credit</dt><dd>{money(settlement.platformPromotionCredit, settlement.currency)}</dd><dt>Delivery credit</dt><dd>{money(settlement.sellerDeliveryCredit, settlement.currency)}</dd><dt>Tax credit</dt><dd>{money(settlement.sellerTaxCredit, settlement.currency)}</dd><dt>Commission ({settlement.commissionRatePercent}%)</dt><dd>−{money(settlement.platformCommission, settlement.currency)}</dd><dt>Net earning</dt><dd><strong>{money(settlement.netSellerPayable, settlement.currency)}</strong></dd><dt>Status</dt><dd>{labelEnum(settlement.settlementStatus)}</dd><dt>Payout batch</dt><dd>{settlement.payoutBatchId ?? '—'}</dd></dl></section>}
   </>
 }
