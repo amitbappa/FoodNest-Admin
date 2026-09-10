@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthContext'
 import { adminNotificationsApi } from '../api/notificationsApi'
 import { useEffect } from 'react'
 
-const links = [['Dashboard', '/'], ['Stores', '/stores'], ['Seller Applications', '/seller-applications'], ['Promotions', '/promotions'], ['Financial Settings', '/financial-settings'], ['Settlements / Payouts', '/settlements'], ['Categories', '/categories'], ['Products', '/products'], ['Seller History', '/catalog-audit'], ['Orders', '/orders'], ['Riders', '/riders']]
+const links = [['Dashboard', '/'], ['Stores', '/stores'], ['Seller Applications', '/seller-applications'], ['Promotions', '/promotions'], ['Financial Settings', '/financial-settings'], ['Settlements / Payouts', '/settlements'], ['Support / Issues', '/support'], ['Categories', '/categories'], ['Products', '/products'], ['Seller History', '/catalog-audit'], ['Orders', '/orders'], ['Riders', '/riders']]
 
 export function AdminLayout() {
   const { session, logout } = useAuth()
