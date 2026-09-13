@@ -46,6 +46,7 @@ import { SettlementsPage } from './pages/SettlementsPage'
 import { StoreOperatorSettlementsPage } from './pages/StoreOperatorSettlementsPage'
 import { SupportIssuesPage } from './pages/SupportIssuesPage'
 import { StoreOperatorIssuesPage } from './pages/StoreOperatorIssuesPage'
+import { StoreAvailabilityPage } from './pages/StoreAvailabilityPage'
 
 export function App() {
   return <BrowserRouter><AuthProvider><StoreOperatorAuthProvider><RiderAuthProvider><SellerAuthProvider><Routes>
@@ -55,6 +56,7 @@ export function App() {
       <Route index element={<DashboardPage />} />
       <Route path="stores" element={<StoresPage />} />
       <Route path="stores/:storeId" element={<StoreDetailPage />} />
+      <Route path="stores/:storeId/availability" element={<StoreAvailabilityPage admin />} />
       <Route path="categories" element={<CategoriesPage />} />
       <Route path="products" element={<ProductsPage />} />
       <Route path="orders" element={<OrdersPage />} />
@@ -83,6 +85,7 @@ export function App() {
       <Route path="stores/:storeId/promotions" element={<PromotionsPage />} />
       <Route path="stores/:storeId/settlements" element={<StoreOperatorSettlementsPage />} />
       <Route path="stores/:storeId/issues" element={<StoreOperatorIssuesPage />} />
+      <Route path="stores/:storeId/availability" element={<StoreAvailabilityPage />} />
     </Route></Route>
     <Route path="/rider/login" element={<RiderLoginPage />} />
     <Route element={<RiderProtectedRoute />}><Route path="/rider" element={<RiderLayout />}>
