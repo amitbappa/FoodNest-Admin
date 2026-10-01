@@ -1,5 +1,5 @@
 import { apiRequest } from './client'
-import type { DeliveryAssignment, RiderPage, RiderProfile } from '../types/delivery'
+import type { AdminRiderDetail, DeliveryAssignment, RiderAccountStatus, RiderOfficeVerification, RiderPage, RiderProfile } from '../types/delivery'
 
 const riderQuery = (filters: { page?: number; size?: number; active?: boolean; available?: boolean; search?: string }) => {
   const params = new URLSearchParams()
@@ -17,6 +17,23 @@ export const ridersApi = {
   }),
   update: (id: number, request: { displayName?: string; active?: boolean; available?: boolean; expectedVersion: number }) =>
     apiRequest<RiderProfile>(`/api/admin/riders/${id}`, { method: 'PATCH', body: JSON.stringify(request) }),
+  review: (id: number, status: RiderAccountStatus, expectedVersion: number, reason?: string) =>
+    apiRequest<RiderProfile>(`/api/admin/riders/${id}/review`, {
+      method: 'POST', body: JSON.stringify({ status, expectedVersion, reason: reason || undefined }),
+    }),
+  detail: (id: number) => apiRequest<AdminRiderDetail>(`/api/admin/riders/${id}/operations`),
+  verification: (id: number) => apiRequest<RiderOfficeVerification>(`/api/admin/riders/${id}/office-verification`),
+  startVerification: (id: number, expectedVersion: number) => apiRequest<RiderOfficeVerification>(`/api/admin/riders/${id}/office-verification/start`, {
+    method: 'POST', body: JSON.stringify({ expectedVersion }),
+  }),
+  saveVerification: (id: number, request: Partial<RiderOfficeVerification> & { expectedVersion: number }) =>
+    apiRequest<RiderOfficeVerification>(`/api/admin/riders/${id}/office-verification`, { method: 'PUT', body: JSON.stringify(request) }),
+  requestCorrection: (id: number, expectedVersion: number, reason: string, remarks?: string) =>
+    apiRequest<RiderOfficeVerification>(`/api/admin/riders/${id}/office-verification/correction`, { method: 'POST', body: JSON.stringify({ expectedVersion, reason, remarks }) }),
+  verifyOffice: (id: number, expectedVersion: number, remarks?: string) =>
+    apiRequest<RiderOfficeVerification>(`/api/admin/riders/${id}/office-verification/verify`, { method: 'POST', body: JSON.stringify({ expectedVersion, remarks }) }),
+  failVerification: (id: number, expectedVersion: number, reason: string, remarks?: string) =>
+    apiRequest<RiderOfficeVerification>(`/api/admin/riders/${id}/office-verification/fail`, { method: 'POST', body: JSON.stringify({ expectedVersion, reason, remarks }) }),
 }
 
 export const deliveryAssignmentsApi = {

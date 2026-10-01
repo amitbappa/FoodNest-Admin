@@ -2,7 +2,10 @@ import type { Page } from './admin'
 import type { OrderChannel } from './catalog'
 import type { OrderAddress, OrderStatus, PaymentMethod, PaymentStatus } from './orders'
 
-export type RiderDeliveryStatus = 'ASSIGNED' | 'ACCEPTED' | 'PICKED_UP' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED'
+export type RiderDeliveryStatus = 'ASSIGNED' | 'ACCEPTED' | 'TO_RESTAURANT' | 'ARRIVED_RESTAURANT' | 'WAITING_FOR_ORDER' | 'PICKED_UP' | 'TO_CUSTOMER' | 'OUT_FOR_DELIVERY' | 'ARRIVED_CUSTOMER' | 'PAYMENT_PENDING' | 'DELIVERY_CONFIRMATION' | 'DELIVERED' | 'REJECTED' | 'CANCELLED' | 'FAILED' | 'RETURN_REQUIRED' | 'RETURNED'
+export type RiderAccountStatus = 'PENDING_VERIFICATION' | 'ACTIVE' | 'INACTIVE' | 'SUSPENDED' | 'REJECTED'
+export type RiderAvailabilityStatus = 'OFFLINE' | 'ONLINE' | 'BUSY' | 'ON_DELIVERY'
+export type RiderOfficeVerificationStatus = 'NOT_STARTED' | 'WAITING_FOR_RIDER' | 'IN_PROGRESS' | 'VERIFIED' | 'NEEDS_CORRECTION' | 'FAILED'
 export type DeliveryActorType = 'ADMIN' | 'RIDER'
 
 export interface RiderProfile {
@@ -15,6 +18,54 @@ export interface RiderProfile {
   version: number
   createdAt: string
   updatedAt: string
+  mobile: string | null
+  riderCode: string
+  accountStatus: RiderAccountStatus
+  availabilityStatus: RiderAvailabilityStatus
+  vehicleType: string | null
+  vehicleNumber: string | null
+  kycStatus: string
+  profileImageUrl: string | null
+  rejectionReason: string | null
+  officeVerification?: RiderVerificationSummary | null
+  reviewedByUserId?: number | null
+  reviewedAt?: string | null
+  residentialAddress?: string | null
+  emergencyContact?: string | null
+  drivingLicenceNumber?: string | null
+  identityDocumentType?: string | null
+  identityDocumentLastFour?: string | null
+}
+
+export interface RiderVerificationSummary {
+  status: RiderOfficeVerificationStatus
+  version: number
+  correctionReason: string | null
+  failureReason: string | null
+  updatedAt: string
+}
+
+export interface RiderOfficeVerification extends RiderVerificationSummary {
+  id: number
+  riderId: number
+  physicallyPresent: boolean
+  identityVerified: boolean
+  photoMatched: boolean
+  mobileVerified: boolean
+  addressVerified: boolean
+  vehicleVerified: boolean
+  vehicleNumberVerified: boolean
+  licenceVerified: boolean
+  vehicleDocumentVerified: boolean
+  emergencyContactVerified: boolean
+  startedByUserId: number | null
+  startedByEmail: string | null
+  startedAt: string | null
+  completedByUserId: number | null
+  completedByEmail: string | null
+  completedAt: string | null
+  remarks: string | null
+  createdAt: string
 }
 
 export interface DeliveryHistory {
@@ -67,3 +118,38 @@ export interface StoreDeliveryStatus {
 
 export type RiderPage = Page<RiderProfile>
 export type DeliveryPage = Page<DeliveryAssignment>
+
+export interface RiderLocation {
+  deliveryId: number
+  latitude: number
+  longitude: number
+  accuracy: number
+  speed: number | null
+  bearing: number | null
+  capturedAt: string
+  receivedAt: string
+  stale: boolean
+}
+
+export interface RiderMoneySummary {
+  deliveryEarnings: number
+  incentives: number
+  adjustments: number
+  totalEarnings: number
+  cashCollected: number
+  cashSettled: number
+  cashOutstanding: number
+  payoutStatus: string | null
+  payoutReference: string | null
+}
+
+export interface AdminRiderDetail {
+  profile: RiderProfile
+  activeDelivery: DeliveryAssignment | null
+  recentDeliveries: DeliveryAssignment[]
+  money: RiderMoneySummary
+  settlements: Record<string, unknown>[]
+  payouts: Record<string, unknown>[]
+  issues: Record<string, unknown>[]
+  latestLocation: RiderLocation | null
+}

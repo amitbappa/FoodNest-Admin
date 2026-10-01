@@ -17,6 +17,11 @@ describe('Rider delivery API contracts', () => {
   it('uses scoped Admin profile and assignment operations with optimistic versions', async () => {
     await ridersApi.list({ active: true, available: true, search: 'Rider' })
     await ridersApi.create(9, 'Rider Nine')
+    await ridersApi.startVerification(3, 0)
+    await ridersApi.saveVerification(3, { expectedVersion: 1, physicallyPresent: true })
+    await ridersApi.requestCorrection(3, 2, 'Bring original ID')
+    await ridersApi.verifyOffice(3, 3, 'Checked in person')
+    await ridersApi.failVerification(3, 4, 'Original could not be validated')
     await deliveryAssignmentsApi.assign(14, 3)
     await deliveryAssignmentsApi.reassign(14, 4, 2, 'Coverage')
     await deliveryAssignmentsApi.cancel(14, 3, 'Order held')
@@ -24,6 +29,9 @@ describe('Rider delivery API contracts', () => {
     expect(String(calls[0][0])).toContain('active=true&available=true&search=Rider')
     expect(calls.some(([url, init]) => String(url).endsWith('/delivery-assignment/reassign') && init?.body === '{"riderId":4,"expectedVersion":2,"reason":"Coverage"}')).toBe(true)
     expect(calls.some(([url, init]) => String(url).endsWith('/delivery-assignment/cancel') && init?.body === '{"expectedVersion":3,"reason":"Order held"}')).toBe(true)
+    expect(calls.some(([url, init]) => String(url).endsWith('/office-verification/start') && init?.body === '{"expectedVersion":0}')).toBe(true)
+    expect(calls.some(([url, init]) => String(url).endsWith('/office-verification/correction') && init?.body === '{"expectedVersion":2,"reason":"Bring original ID"}')).toBe(true)
+    expect(calls.some(([url, init]) => String(url).endsWith('/office-verification/verify') && init?.body === '{"expectedVersion":3,"remarks":"Checked in person"}')).toBe(true)
   })
 
   it('uses assignment-scoped Rider actions with bearer auth and no payment mutation endpoint', async () => {
