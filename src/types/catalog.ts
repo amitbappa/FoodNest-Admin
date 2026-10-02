@@ -10,7 +10,7 @@ export interface Store {
   minimumOrderAmount: number; deliveryFee: number; freeDeliveryThreshold?: number | null; handlingFee: number
   estimatedPreparationMinutes: number; createdAt: string; updatedAt: string
   currency?: string; operationalStatus?: StoreOperationalStatus
-  pickupAddress?: string | null; pickupLatitude?: number | null; pickupLongitude?: number | null
+  pickupAddress?: string | null; pickupLatitude?: string | null; pickupLongitude?: string | null
 }
 export type StoreRequest = Omit<Store, 'id' | 'orderChannel' | 'createdAt' | 'updatedAt'>
 

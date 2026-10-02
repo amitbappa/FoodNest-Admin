@@ -78,7 +78,7 @@ describe('Stores management', () => {
     expect(screen.getByText('Longitude must be between -180 and 180.')).toBeVisible()
     await user.clear(screen.getByLabelText('Longitude')); await user.type(screen.getByLabelText('Longitude'), '77.2')
     await user.click(screen.getByRole('button', { name: 'Save Store' }))
-    await waitFor(() => expect(mocks.storeUpdate).toHaveBeenCalledWith(1, expect.objectContaining({ pickupAddress: 'Test pickup', pickupLatitude: 12.1, pickupLongitude: 77.2 })))
+    await waitFor(() => expect(mocks.storeUpdate).toHaveBeenCalledWith(1, expect.objectContaining({ pickupAddress: 'Test pickup', pickupLatitude: '12.1', pickupLongitude: '77.2' })))
   })
 })
 
