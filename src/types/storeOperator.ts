@@ -11,11 +11,13 @@ export interface StoreOperatorStore {
   currency: string; description: string | null; imageUrl: string | null
   operationalStatus: StoreOperationalStatus; role: StoreOperatorRole
   deliveryFee?: number; freeDeliveryThreshold?: number | null
+  pickupAddress?: string | null; pickupLatitude?: number | null; pickupLongitude?: number | null
 }
 
 export interface StoreOperatorStoreUpdate {
   name: string; description: string | null; imageUrl: string | null
   operationalStatus: StoreOperationalStatus
+  pickupAddress?: string | null; pickupLatitude?: number | null; pickupLongitude?: number | null
 }
 
 export interface StoreOperatorProductCreate {

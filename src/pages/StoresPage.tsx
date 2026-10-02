@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { storesApi } from '../api/catalogApi'
 import { Feedback } from '../components/Feedback'
 import { ImageField } from '../components/ImageField'
+import { PickupLocationFields } from '../components/PickupLocationFields'
+import { parsePickupLocation } from '../utils/pickupLocation'
 import { Modal } from '../components/Modal'
 import { Pagination } from '../components/Pagination'
 import { StatusBadge } from '../components/StatusBadge'
@@ -16,13 +18,16 @@ const empty: StoreRequest = { code: '', name: '', type: 'RESTAURANT', descriptio
 function StoreForm({ store, onClose, onSaved }: { store?: Store; onClose(): void; onSaved(message: string): void }) {
   const [form, setForm] = useState<StoreRequest>(store ? { code: store.code, name: store.name, type: store.type, description: store.description ?? '', imageUrl: store.imageUrl ?? '', active: store.active, acceptingOrders: store.acceptingOrders, minimumOrderAmount: store.minimumOrderAmount, deliveryFee: store.deliveryFee, freeDeliveryThreshold: store.freeDeliveryThreshold, handlingFee: store.handlingFee, estimatedPreparationMinutes: store.estimatedPreparationMinutes } : empty)
   const [saving, setSaving] = useState(false); const [error, setError] = useState('')
+  const [pickup, setPickup] = useState({ address: store?.pickupAddress ?? '', latitude: store?.pickupLatitude == null ? '' : String(store.pickupLatitude), longitude: store?.pickupLongitude == null ? '' : String(store.pickupLongitude) })
   const set = <K extends keyof StoreRequest>(key: K, value: StoreRequest[K]) => setForm((old) => ({ ...old, [key]: value }))
   const submit = async (event: React.FormEvent) => {
     event.preventDefault(); if (saving || !validImageUrl(form.imageUrl ?? '')) return
+    const parsed = parsePickupLocation(pickup)
+    if ('error' in parsed) { setError(parsed.error); return }
     setSaving(true); setError('')
     try {
-      if (store) await storesApi.update(store.id, form)
-      else await storesApi.create(form)
+      if (store) await storesApi.update(store.id, { ...form, ...parsed.value })
+      else await storesApi.create({ ...form, ...parsed.value })
       onSaved(store ? 'Store updated.' : 'Store created.')
     }
     catch (e) { setError(e instanceof Error ? e.message : 'Store could not be saved') } finally { setSaving(false) }
@@ -39,6 +44,8 @@ function StoreForm({ store, onClose, onSaved }: { store?: Store; onClose(): void
       <div className="field"><label htmlFor="handling">Legacy handling fee (INR) *</label><input id="handling" type="number" min="0" step="0.01" required value={form.handlingFee} onChange={(e) => set('handlingFee', Number(e.target.value))} /></div>
       <div className="field full"><label htmlFor="store-description">Description</label><textarea id="store-description" maxLength={1000} value={form.description ?? ''} onChange={(e) => set('description', e.target.value)} /></div>
       <ImageField value={form.imageUrl ?? ''} onChange={(value) => set('imageUrl', value)} />
+      <div className="field full"><h3>Pickup location</h3></div>
+      <PickupLocationFields value={pickup} onChange={setPickup} prefix="admin-store" />
       <label className="checkbox"><input type="checkbox" checked={form.active} onChange={(e) => set('active', e.target.checked)} /> Active</label>
       <label className="checkbox"><input type="checkbox" checked={form.acceptingOrders} onChange={(e) => set('acceptingOrders', e.target.checked)} /> Accepting orders</label>
     </div>{error && <Feedback message={error} kind="error" />}<div className="form-actions"><button type="button" className="secondary" onClick={onClose}>Cancel</button><button disabled={saving}>{saving ? 'Saving…' : 'Save Store'}</button></div>
