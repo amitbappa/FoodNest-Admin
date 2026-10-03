@@ -10,8 +10,10 @@ import { labelEnum, money, paymentMethodLabel, paymentStatusLabel } from '../uti
 const actions: Partial<Record<RiderDeliveryStatus, { action: 'accept' | 'pickup' | 'out-for-delivery' | 'deliver'; label: string; confirm: string }>> = {
   ASSIGNED: { action: 'accept', label: 'Accept delivery', confirm: 'Accept this delivery assignment?' },
   ACCEPTED: { action: 'pickup', label: 'Confirm pickup', confirm: 'Confirm that the order was collected from the store?' },
+  ARRIVED_RESTAURANT: { action: 'pickup', label: 'Confirm pickup', confirm: 'Confirm that the order was collected from the store?' },
   PICKED_UP: { action: 'out-for-delivery', label: 'Start delivery', confirm: 'Mark this order out for delivery?' },
   OUT_FOR_DELIVERY: { action: 'deliver', label: 'Confirm delivery', confirm: 'Confirm that this order was delivered?' },
+  ARRIVED_CUSTOMER: { action: 'deliver', label: 'Confirm delivery', confirm: 'Confirm that this order was delivered?' },
 }
 
 export function RiderDeliveryDetailPage() {

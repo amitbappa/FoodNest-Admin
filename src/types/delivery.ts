@@ -106,6 +106,25 @@ export interface DeliveryAssignment {
   history: DeliveryHistory[]
 }
 
+export interface ArrivalEligibility {
+  eligible: boolean
+  targetType: 'PICKUP' | 'CUSTOMER' | null
+  distanceMeters: number | null
+  radiusMeters: number
+  accuracyMeters: number | null
+  locationAgeSeconds: number | null
+  dwellSatisfied: boolean
+  reasonCode: string
+}
+
+export interface RiderArrivalSettings {
+  pickupRadiusMeters: number
+  customerRadiusMeters: number
+  maxAccuracyMeters: number
+  maxLocationAgeSeconds: number
+  dwellSeconds: number
+}
+
 export interface StoreDeliveryStatus {
   assignmentId: number
   status: RiderDeliveryStatus
