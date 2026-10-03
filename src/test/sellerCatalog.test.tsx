@@ -89,6 +89,30 @@ describe('Seller catalog management frontend', () => {
     expect(await screen.findByRole('heading', { name: 'Delivery settings' })).toBeVisible()
     expect(screen.getByText('40 INR')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Save Delivery Settings' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Pickup location' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Edit Store' })).not.toBeInTheDocument()
+  })
+
+  it('lets a manager edit pickup location on the existing Store page', async () => {
+    window.history.replaceState({}, '', '/store-operator/stores/1')
+    const configured = { ...managerStore, pickupAddress: 'Test pickup A', pickupLatitude: 12.1, pickupLongitude: 77.1 }
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input)
+      if (url === '/api/admin/session/me') return json({}, 401)
+      if (url === '/api/store-operator/stores') return json([configured])
+      if (url === '/api/store-operator/stores/1' && init?.method === 'PATCH') return json({ ...configured, pickupAddress: 'Test pickup B', pickupLatitude: 12.2, pickupLongitude: 77.2 })
+      if (url === '/api/store-operator/stores/1') return json(configured)
+      return json({}, 404)
+    })
+    render(<App />)
+    expect(await screen.findByText('Test pickup A')).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Store' }))
+    const user = userEvent.setup()
+    await user.clear(screen.getByLabelText('Pickup address')); await user.type(screen.getByLabelText('Pickup address'), ' Test pickup B ')
+    await user.clear(screen.getByLabelText('Latitude')); await user.type(screen.getByLabelText('Latitude'), '12.2')
+    await user.clear(screen.getByLabelText('Longitude')); await user.type(screen.getByLabelText('Longitude'), '77.2')
+    await user.click(screen.getByRole('button', { name: 'Save Store' }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url) === '/api/store-operator/stores/1' && init?.method === 'PATCH' && JSON.parse(String(init.body)).pickupAddress === 'Test pickup B')).toBe(true))
   })
 
   it('updates only manager-editable Store fields and preserves server-owned identity/currency', async () => {
@@ -121,6 +145,9 @@ describe('Seller catalog management frontend', () => {
       description: managerStore.description,
       imageUrl: managerStore.imageUrl,
       operationalStatus: 'TEMPORARILY_UNAVAILABLE',
+      pickupAddress: null,
+      pickupLatitude: null,
+      pickupLongitude: null,
     })
   })
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearCsrfToken } from '../api/client'
-import { deliveryAssignmentsApi, ridersApi } from '../api/deliveryApi'
+import { deliveryAssignmentsApi, riderArrivalSettingsApi, ridersApi } from '../api/deliveryApi'
 import { riderApi } from '../api/riderApi'
 
 const ok = (body: unknown = {}) => Promise.resolve(new Response(JSON.stringify(body), {
@@ -45,5 +45,17 @@ describe('Rider delivery API contracts', () => {
     expect(pickup?.[1]?.body).toBe('{"expectedVersion":1,"note":"Collected from Store"}')
     expect(new Headers(pickup?.[1]?.headers).get('Authorization')).toBe('Bearer rider-token')
     expect(calls.some(([url]) => /payment|collect|paid/.test(String(url)))).toBe(false)
+  })
+
+  it('keeps arrival diagnostics read-only and requires an audited Admin override request', async () => {
+    await deliveryAssignmentsApi.arrival(14)
+    await deliveryAssignmentsApi.overrideArrival(14, 'PICKUP', 'Store GPS blocked by building', 3)
+    await riderArrivalSettingsApi.update({ pickupRadiusMeters: 100, customerRadiusMeters: 150,
+      maxAccuracyMeters: 100, maxLocationAgeSeconds: 120, dwellSeconds: 15 })
+    const calls = vi.mocked(fetch).mock.calls
+    expect(calls.some(([url, init]) => String(url).endsWith('/delivery-assignment/arrival-eligibility') && !init?.method)).toBe(true)
+    expect(calls.some(([url, init]) => String(url).endsWith('/delivery-assignment/arrival-override')
+      && init?.body === '{"targetType":"PICKUP","reason":"Store GPS blocked by building","expectedVersion":3}')).toBe(true)
+    expect(calls.some(([url, init]) => String(url).endsWith('/api/admin/rider-arrival-settings') && init?.method === 'PUT')).toBe(true)
   })
 })

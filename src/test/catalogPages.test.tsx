@@ -61,6 +61,25 @@ describe('Stores management', () => {
     await waitFor(() => expect(mocks.storeUpdate).toHaveBeenCalledWith(1, expect.objectContaining({ name: 'Food Updated' })))
     await user.click(screen.getByRole('button', { name: 'Deactivate' })); expect(window.confirm).toHaveBeenCalled(); await waitFor(() => expect(mocks.storeDeactivate).toHaveBeenCalledWith(1))
   })
+
+  it('saves trimmed pickup location and rejects invalid coordinates', async () => {
+    render(<MemoryRouter><StoresPage /></MemoryRouter>); const user = userEvent.setup()
+    await user.click((await screen.findAllByRole('button', { name: 'Edit' }))[0])
+    await user.type(screen.getByLabelText('Pickup address'), '  Test pickup  ')
+    await user.type(screen.getByLabelText('Latitude'), '91')
+    await user.click(screen.getByRole('button', { name: 'Save Store' }))
+    expect(screen.getByText('Enter both latitude and longitude, or leave both blank.')).toBeVisible()
+    await user.type(screen.getByLabelText('Longitude'), '77')
+    await user.click(screen.getByRole('button', { name: 'Save Store' }))
+    expect(screen.getByText('Latitude must be between -90 and 90.')).toBeVisible()
+    await user.clear(screen.getByLabelText('Latitude')); await user.type(screen.getByLabelText('Latitude'), '12.1')
+    await user.clear(screen.getByLabelText('Longitude')); await user.type(screen.getByLabelText('Longitude'), '181')
+    await user.click(screen.getByRole('button', { name: 'Save Store' }))
+    expect(screen.getByText('Longitude must be between -180 and 180.')).toBeVisible()
+    await user.clear(screen.getByLabelText('Longitude')); await user.type(screen.getByLabelText('Longitude'), '77.2')
+    await user.click(screen.getByRole('button', { name: 'Save Store' }))
+    await waitFor(() => expect(mocks.storeUpdate).toHaveBeenCalledWith(1, expect.objectContaining({ pickupAddress: 'Test pickup', pickupLatitude: '12.1', pickupLongitude: '77.2' })))
+  })
 })
 
 describe('Category management', () => {

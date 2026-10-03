@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from '../api/client'
-import { deliveryAssignmentsApi, ridersApi } from '../api/deliveryApi'
-import type { DeliveryAssignment, RiderProfile } from '../types/delivery'
+import { deliveryAssignmentsApi, riderArrivalSettingsApi, ridersApi } from '../api/deliveryApi'
+import type { ArrivalEligibility, DeliveryAssignment, RiderArrivalSettings, RiderProfile } from '../types/delivery'
 import { Feedback } from './Feedback'
 import { labelEnum } from '../utils/format'
 
@@ -25,11 +25,61 @@ export function DeliveryAssignmentPanel({ orderId, eligible, onActiveChange }: {
   return <section className="section-card" aria-label="Rider delivery assignment"><div className="section-heading"><div><h3>Rider delivery</h3><p>Only Admin operations can assign or reassign delivery partners.</p></div><button className="secondary" onClick={() => void load()}>Refresh</button></div>
     {error && <Feedback kind="error" message={error} />}
     {assignment && <div className="detail-grid"><div><dl><dt>Rider</dt><dd>{assignment.riderDisplayName}</dd><dt>Status</dt><dd>{labelEnum(assignment.status)}</dd><dt>Assigned</dt><dd>{dateTime(assignment.assignedAt)}</dd><dt>Active</dt><dd>{assignment.active ? 'Yes' : 'No'}</dd></dl></div><div><h4>Delivery timeline</h4><ol className="timeline">{assignment.history.map((entry, index) => <li key={`${entry.status}-${entry.occurredAt}-${index}`}><strong>{labelEnum(entry.status)}</strong><span>{entry.actorType === 'ADMIN' ? 'Operations' : 'Rider'}{entry.note ? ` · ${entry.note}` : ''}</span><time>{dateTime(entry.occurredAt)}</time></li>)}</ol></div></div>}
+    {assignment?.active && <ArrivalOperations orderId={orderId} assignment={assignment} onUpdated={(updated) => { setAssignment(updated); void load() }} />}
     {!assignment && !eligible && <p>Assignment becomes available when the Store marks this confirmed order Ready for Pickup.</p>}
     {(eligible || assignment?.active) && <div className="operator-actions"><label htmlFor={`rider-${orderId}`}>{assignment?.active ? 'Replacement Rider' : 'Available Rider'}</label><select id={`rider-${orderId}`} value={riderId || ''} onChange={(event) => setRiderId(Number(event.target.value))}><option value="">Choose a Rider</option>{riders.filter((rider) => rider.id !== assignment?.riderId).map((rider) => <option key={rider.id} value={rider.id}>{rider.displayName}</option>)}</select>
       {assignment?.active && <textarea aria-label="Assignment reason" maxLength={500} placeholder="Reason for reassignment or cancellation" value={reason} onChange={(event) => setReason(event.target.value)} />}
       <button disabled={busy || !riderId} onClick={() => void assign()}>{busy ? 'Updating…' : assignment?.active ? 'Reassign Rider' : 'Assign Rider'}</button>
       {assignment?.active && <button className="danger" disabled={busy || !reason.trim()} onClick={() => void cancel()}>Cancel assignment</button>}
     </div>}
+  </section>
+}
+
+function ArrivalOperations({ orderId, assignment, onUpdated }: { orderId: number; assignment: DeliveryAssignment; onUpdated(value: DeliveryAssignment): void }) {
+  const [diagnostic, setDiagnostic] = useState<ArrivalEligibility | null>(null)
+  const [settings, setSettings] = useState<RiderArrivalSettings | null>(null)
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const targetType = assignment.status === 'TO_RESTAURANT' ? 'PICKUP' : assignment.status === 'TO_CUSTOMER' ? 'CUSTOMER' : null
+  const refresh = useCallback(async () => {
+    if (!targetType) { setDiagnostic(null); return }
+    try { setDiagnostic(await deliveryAssignmentsApi.arrival(orderId)); setError('') }
+    catch (failure) { setError(failure instanceof Error ? failure.message : 'Arrival diagnostics unavailable') }
+  }, [orderId, targetType])
+  useEffect(() => { void refresh() }, [refresh, assignment.version])
+  useEffect(() => { void riderArrivalSettingsApi.get().then(setSettings).catch(() => setError('Arrival settings unavailable')) }, [])
+  const override = async () => {
+    if (!targetType || !reason.trim() || busy || !window.confirm(`Override ${targetType.toLowerCase()} arrival? This is audited.`)) return
+    setBusy(true)
+    try { const updated = await deliveryAssignmentsApi.overrideArrival(orderId, targetType, reason.trim(), assignment.version); setReason(''); onUpdated(updated) }
+    catch (failure) { setError(`${failure instanceof Error ? failure.message : 'Override failed'}. Refresh the assignment and try again.`); await refresh() }
+    finally { setBusy(false) }
+  }
+  const saveSettings = async () => {
+    if (!settings || busy) return
+    setBusy(true)
+    try { setSettings(await riderArrivalSettingsApi.update(settings)); setError(''); await refresh() }
+    catch (failure) { setError(failure instanceof Error ? failure.message : 'Arrival settings were not saved') }
+    finally { setBusy(false) }
+  }
+  return <section aria-label="Rider arrival operations"><h4>Arrival validation</h4>
+    {error && <Feedback kind="error" message={error} />}
+    {targetType && <><dl><dt>Target</dt><dd>{targetType === 'PICKUP' ? 'Store pickup' : 'Customer dropoff'}</dd>
+      <dt>Eligibility</dt><dd>{diagnostic?.eligible ? 'Eligible' : 'Not eligible'}</dd>
+      <dt>Distance</dt><dd>{diagnostic?.distanceMeters == null ? '—' : `${Math.round(diagnostic.distanceMeters)} m`}</dd>
+      <dt>Radius</dt><dd>{diagnostic?.radiusMeters ?? '—'} m</dd>
+      <dt>GPS accuracy</dt><dd>{diagnostic?.accuracyMeters == null ? '—' : `±${Math.round(diagnostic.accuracyMeters)} m`}</dd>
+      <dt>Location age</dt><dd>{diagnostic?.locationAgeSeconds == null ? '—' : `${diagnostic.locationAgeSeconds} s`}</dd>
+      <dt>Reason</dt><dd>{diagnostic?.reasonCode?.replaceAll('_', ' ') ?? 'Loading'}</dd></dl>
+      <button className="secondary" onClick={() => void refresh()}>Refresh arrival status</button>
+      {diagnostic && !diagnostic.eligible && <div className="operator-actions"><textarea aria-label="Arrival override reason" maxLength={500} placeholder="Mandatory reason for Admin override" value={reason} onChange={(event) => setReason(event.target.value)} />
+        <button disabled={busy || !reason.trim()} onClick={() => void override()}>Override arrival</button></div>}
+    </>}
+    {settings && <details><summary>Arrival policy settings</summary><div className="operator-actions">
+      {([['pickupRadiusMeters', 'Pickup radius (25–500 m)', 25, 500], ['customerRadiusMeters', 'Customer radius (25–500 m)', 25, 500], ['maxAccuracyMeters', 'Maximum GPS accuracy (10–500 m)', 10, 500], ['maxLocationAgeSeconds', 'Maximum location age (15–600 s)', 15, 600], ['dwellSeconds', 'Dwell (0–120 s)', 0, 120]] as const).map(([key, label, min, max]) =>
+        <label key={key}>{label}<input type="number" min={min} max={max} value={settings[key]} onChange={(event) => setSettings({ ...settings, [key]: Number(event.target.value) })} /></label>)}
+      <button disabled={busy} onClick={() => void saveSettings()}>Save arrival policy</button>
+    </div></details>}
   </section>
 }

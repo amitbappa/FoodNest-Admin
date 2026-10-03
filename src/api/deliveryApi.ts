@@ -1,5 +1,5 @@
 import { apiRequest } from './client'
-import type { AdminRiderDetail, DeliveryAssignment, RiderAccountStatus, RiderOfficeVerification, RiderPage, RiderProfile } from '../types/delivery'
+import type { AdminRiderDetail, ArrivalEligibility, DeliveryAssignment, RiderAccountStatus, RiderArrivalSettings, RiderOfficeVerification, RiderPage, RiderProfile } from '../types/delivery'
 
 const riderQuery = (filters: { page?: number; size?: number; active?: boolean; available?: boolean; search?: string }) => {
   const params = new URLSearchParams()
@@ -38,6 +38,11 @@ export const ridersApi = {
 
 export const deliveryAssignmentsApi = {
   current: (orderId: number) => apiRequest<DeliveryAssignment>(`/api/admin/orders/${orderId}/delivery-assignment`),
+  arrival: (orderId: number) => apiRequest<ArrivalEligibility>(`/api/admin/orders/${orderId}/delivery-assignment/arrival-eligibility`),
+  overrideArrival: (orderId: number, targetType: 'PICKUP' | 'CUSTOMER', reason: string, expectedVersion: number) =>
+    apiRequest<DeliveryAssignment>(`/api/admin/orders/${orderId}/delivery-assignment/arrival-override`, {
+      method: 'POST', body: JSON.stringify({ targetType, reason, expectedVersion }),
+    }),
   assign: (orderId: number, riderId: number) => apiRequest<DeliveryAssignment>(`/api/admin/orders/${orderId}/delivery-assignment`, {
     method: 'POST', body: JSON.stringify({ riderId }),
   }),
@@ -49,4 +54,11 @@ export const deliveryAssignmentsApi = {
     apiRequest<void>(`/api/admin/orders/${orderId}/delivery-assignment/cancel`, {
       method: 'POST', body: JSON.stringify({ expectedVersion, reason }),
     }),
+}
+
+export const riderArrivalSettingsApi = {
+  get: () => apiRequest<RiderArrivalSettings>('/api/admin/rider-arrival-settings'),
+  update: (settings: RiderArrivalSettings) => apiRequest<RiderArrivalSettings>('/api/admin/rider-arrival-settings', {
+    method: 'PUT', body: JSON.stringify(settings),
+  }),
 }

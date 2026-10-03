@@ -7,12 +7,13 @@ import type { AdminOrderDetail, AdminOrderSummary } from '../types/orders'
 import { ApiError } from '../api/client'
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn(), settlement: vi.fn(), cancel: vi.fn(), ship: vi.fn(), collectCod: vi.fn(), deliver: vi.fn(), stores: vi.fn() }))
-const deliveryMocks = vi.hoisted(() => ({ current: vi.fn(), assign: vi.fn(), reassign: vi.fn(), cancel: vi.fn(), riders: vi.fn() }))
+const deliveryMocks = vi.hoisted(() => ({ current: vi.fn(), assign: vi.fn(), reassign: vi.fn(), cancel: vi.fn(), riders: vi.fn(), arrival: vi.fn(), overrideArrival: vi.fn(), settings: vi.fn(), updateSettings: vi.fn() }))
 vi.mock('../api/ordersApi', () => ({ ordersApi: { list: mocks.list, detail: mocks.detail, cancel: mocks.cancel, ship: mocks.ship, collectCod: mocks.collectCod, deliver: mocks.deliver } }))
 vi.mock('../api/catalogApi', () => ({ storesApi: { list: mocks.stores } }))
 vi.mock('../api/settlementsApi', () => ({ adminSettlementsApi: { order: mocks.settlement } }))
 vi.mock('../api/deliveryApi', () => ({
-  deliveryAssignmentsApi: { current: deliveryMocks.current, assign: deliveryMocks.assign, reassign: deliveryMocks.reassign, cancel: deliveryMocks.cancel },
+  deliveryAssignmentsApi: { current: deliveryMocks.current, assign: deliveryMocks.assign, reassign: deliveryMocks.reassign, cancel: deliveryMocks.cancel, arrival: deliveryMocks.arrival, overrideArrival: deliveryMocks.overrideArrival },
+  riderArrivalSettingsApi: { get: deliveryMocks.settings, update: deliveryMocks.updateSettings },
   ridersApi: { list: deliveryMocks.riders },
 }))
 
@@ -25,6 +26,8 @@ const settlement = { orderId: 7, orderNumber: 'ORD-700', currency: 'INR', custom
 beforeEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockReset())
   Object.values(deliveryMocks).forEach((mock) => mock.mockReset())
+  deliveryMocks.settings.mockResolvedValue({ pickupRadiusMeters: 100, customerRadiusMeters: 150, maxAccuracyMeters: 100, maxLocationAgeSeconds: 120, dwellSeconds: 15 })
+  deliveryMocks.arrival.mockResolvedValue({ eligible: false, targetType: null, distanceMeters: null, radiusMeters: 0, accuracyMeters: null, locationAgeSeconds: null, dwellSatisfied: false, reasonCode: 'WRONG_STATE' })
   mocks.list.mockResolvedValue(page([summary])); mocks.detail.mockResolvedValue(detail); mocks.settlement.mockResolvedValue(settlement); mocks.stores.mockResolvedValue({ ...page([]), content: [store] })
   mocks.cancel.mockResolvedValue(undefined); mocks.ship.mockResolvedValue(undefined); mocks.collectCod.mockResolvedValue(undefined); mocks.deliver.mockResolvedValue(undefined)
   deliveryMocks.current.mockRejectedValue(new ApiError(404, 'Delivery assignment not found')); deliveryMocks.riders.mockResolvedValue(page([]))
@@ -86,6 +89,27 @@ describe('Platform Admin Orders', () => {
     expect(await screen.findByText('Rider Four')).toBeVisible(); expect(screen.getByText('Accepted')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Ship Order' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cancel assignment' })).toBeDisabled()
+  })
+
+  it('shows arrival diagnostics and requires a reason before Admin override', async () => {
+    mocks.detail.mockResolvedValue({ ...detail, status: 'CONFIRMED', fulfillmentStatus: 'READY_FOR_PICKUP' })
+    const assignment = { id: 12, version: 3, active: true, status: 'TO_RESTAURANT', orderId: 7,
+      orderNumber: 'ORD-700', riderId: 4, riderDisplayName: 'Rider Four', assignedAt: '2026-09-05T10:00:00', history: [] }
+    deliveryMocks.current.mockResolvedValue(assignment)
+    deliveryMocks.arrival.mockResolvedValue({ eligible: false, targetType: 'PICKUP', distanceMeters: 180,
+      radiusMeters: 100, accuracyMeters: 15, locationAgeSeconds: 12, dwellSatisfied: false, reasonCode: 'TOO_FAR' })
+    deliveryMocks.overrideArrival.mockResolvedValue({ ...assignment, version: 4, status: 'ARRIVED_RESTAURANT' })
+    render(<MemoryRouter><OrdersPage /></MemoryRouter>)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'View' }))
+    expect(await screen.findByText('180 m')).toBeVisible()
+    expect(screen.getByText('TOO FAR')).toBeVisible()
+    const override = screen.getByRole('button', { name: 'Override arrival' })
+    expect(override).toBeDisabled()
+    await user.type(screen.getByLabelText('Arrival override reason'), 'Verified by operations phone call')
+    expect(override).toBeEnabled()
+    await user.click(override)
+    await waitFor(() => expect(deliveryMocks.overrideArrival).toHaveBeenCalledWith(7, 'PICKUP', 'Verified by operations phone call', 3))
   })
 
   it('delivers only a shipped order with Shipment data and requires confirmation', async () => {
