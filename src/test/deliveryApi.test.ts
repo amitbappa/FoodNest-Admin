@@ -50,12 +50,15 @@ describe('Rider delivery API contracts', () => {
   it('keeps arrival diagnostics read-only and requires an audited Admin override request', async () => {
     await deliveryAssignmentsApi.arrival(14)
     await deliveryAssignmentsApi.overrideArrival(14, 'PICKUP', 'Store GPS blocked by building', 3)
+    await deliveryAssignmentsApi.overridePin(14, 'Customer cannot access PIN', 'pin-override-key', 4)
     await riderArrivalSettingsApi.update({ pickupRadiusMeters: 100, customerRadiusMeters: 150,
       maxAccuracyMeters: 100, maxLocationAgeSeconds: 120, dwellSeconds: 15 })
     const calls = vi.mocked(fetch).mock.calls
     expect(calls.some(([url, init]) => String(url).endsWith('/delivery-assignment/arrival-eligibility') && !init?.method)).toBe(true)
     expect(calls.some(([url, init]) => String(url).endsWith('/delivery-assignment/arrival-override')
       && init?.body === '{"targetType":"PICKUP","reason":"Store GPS blocked by building","expectedVersion":3}')).toBe(true)
+    expect(calls.some(([url, init]) => String(url).endsWith('/delivery-assignment/pin-override')
+      && init?.body === '{"reason":"Customer cannot access PIN","idempotencyKey":"pin-override-key","expectedVersion":4}')).toBe(true)
     expect(calls.some(([url, init]) => String(url).endsWith('/api/admin/rider-arrival-settings') && init?.method === 'PUT')).toBe(true)
   })
 })

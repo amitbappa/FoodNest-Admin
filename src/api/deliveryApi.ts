@@ -43,6 +43,10 @@ export const deliveryAssignmentsApi = {
     apiRequest<DeliveryAssignment>(`/api/admin/orders/${orderId}/delivery-assignment/arrival-override`, {
       method: 'POST', body: JSON.stringify({ targetType, reason, expectedVersion }),
     }),
+  overridePin: (orderId: number, reason: string, idempotencyKey: string, expectedVersion: number) =>
+    apiRequest<DeliveryAssignment>(`/api/admin/orders/${orderId}/delivery-assignment/pin-override`, {
+      method: 'POST', body: JSON.stringify({ reason, idempotencyKey, expectedVersion }),
+    }),
   assign: (orderId: number, riderId: number) => apiRequest<DeliveryAssignment>(`/api/admin/orders/${orderId}/delivery-assignment`, {
     method: 'POST', body: JSON.stringify({ riderId }),
   }),
