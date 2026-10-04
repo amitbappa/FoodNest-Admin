@@ -26,11 +26,42 @@ export function DeliveryAssignmentPanel({ orderId, eligible, onActiveChange }: {
     {error && <Feedback kind="error" message={error} />}
     {assignment && <div className="detail-grid"><div><dl><dt>Rider</dt><dd>{assignment.riderDisplayName}</dd><dt>Status</dt><dd>{labelEnum(assignment.status)}</dd><dt>Assigned</dt><dd>{dateTime(assignment.assignedAt)}</dd><dt>Active</dt><dd>{assignment.active ? 'Yes' : 'No'}</dd></dl></div><div><h4>Delivery timeline</h4><ol className="timeline">{assignment.history.map((entry, index) => <li key={`${entry.status}-${entry.occurredAt}-${index}`}><strong>{labelEnum(entry.status)}</strong><span>{entry.actorType === 'ADMIN' ? 'Operations' : 'Rider'}{entry.note ? ` · ${entry.note}` : ''}</span><time>{dateTime(entry.occurredAt)}</time></li>)}</ol></div></div>}
     {assignment?.active && <ArrivalOperations orderId={orderId} assignment={assignment} onUpdated={(updated) => { setAssignment(updated); void load() }} />}
+    {assignment?.active && <PinOverrideOperations orderId={orderId} assignment={assignment} onUpdated={(updated) => { setAssignment(updated); void load() }} />}
     {!assignment && !eligible && <p>Assignment becomes available when the Store marks this confirmed order Ready for Pickup.</p>}
     {(eligible || assignment?.active) && <div className="operator-actions"><label htmlFor={`rider-${orderId}`}>{assignment?.active ? 'Replacement Rider' : 'Available Rider'}</label><select id={`rider-${orderId}`} value={riderId || ''} onChange={(event) => setRiderId(Number(event.target.value))}><option value="">Choose a Rider</option>{riders.filter((rider) => rider.id !== assignment?.riderId).map((rider) => <option key={rider.id} value={rider.id}>{rider.displayName}</option>)}</select>
       {assignment?.active && <textarea aria-label="Assignment reason" maxLength={500} placeholder="Reason for reassignment or cancellation" value={reason} onChange={(event) => setReason(event.target.value)} />}
       <button disabled={busy || !riderId} onClick={() => void assign()}>{busy ? 'Updating…' : assignment?.active ? 'Reassign Rider' : 'Assign Rider'}</button>
       {assignment?.active && <button className="danger" disabled={busy || !reason.trim()} onClick={() => void cancel()}>Cancel assignment</button>}
+    </div>}
+  </section>
+}
+
+function PinOverrideOperations({ orderId, assignment, onUpdated }: { orderId: number; assignment: DeliveryAssignment; onUpdated(value: DeliveryAssignment): void }) {
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID())
+  const eligible = ['ARRIVED_CUSTOMER', 'PAYMENT_PENDING', 'DELIVERY_CONFIRMATION'].includes(assignment.status)
+  if (!eligible) return null
+  const override = async () => {
+    if (!assignment.proofRequired || !reason.trim() || busy || !window.confirm('Override the Customer delivery PIN requirement? This exceptional action is audited.')) return
+    setBusy(true); setError('')
+    try {
+      const updated = await deliveryAssignmentsApi.overridePin(orderId, reason.trim(), idempotencyKey, assignment.version)
+      setReason(''); setIdempotencyKey(crypto.randomUUID()); onUpdated(updated)
+    } catch (failure) {
+      setError(`${failure instanceof Error ? failure.message : 'PIN override failed'}. Refresh the assignment and try again.`)
+    } finally { setBusy(false) }
+  }
+  return <section aria-label="Delivery PIN override"><h4>Delivery PIN proof</h4>
+    {error && <Feedback kind="error" message={error} />}
+    <dl><dt>Required</dt><dd>{assignment.proofRequired ? 'Yes' : 'No — Admin override recorded'}</dd>
+      <dt>Failed attempts</dt><dd>{assignment.failedPinAttempts}</dd>
+      <dt>Temporary lock</dt><dd>{dateTime(assignment.pinLockedUntil)}</dd></dl>
+    {assignment.proofRequired && <div className="operator-actions">
+      <textarea aria-label="Delivery PIN override reason" maxLength={500} placeholder="Mandatory exceptional override reason" value={reason} onChange={(event) => setReason(event.target.value)} />
+      <button className="danger" disabled={busy || !reason.trim()} onClick={() => void override()}>Override delivery PIN requirement</button>
+      <small>This does not confirm Cash on Delivery payment and does not change arrival history.</small>
     </div>}
   </section>
 }

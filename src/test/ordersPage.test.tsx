@@ -7,12 +7,12 @@ import type { AdminOrderDetail, AdminOrderSummary } from '../types/orders'
 import { ApiError } from '../api/client'
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn(), settlement: vi.fn(), cancel: vi.fn(), ship: vi.fn(), collectCod: vi.fn(), deliver: vi.fn(), stores: vi.fn() }))
-const deliveryMocks = vi.hoisted(() => ({ current: vi.fn(), assign: vi.fn(), reassign: vi.fn(), cancel: vi.fn(), riders: vi.fn(), arrival: vi.fn(), overrideArrival: vi.fn(), settings: vi.fn(), updateSettings: vi.fn() }))
+const deliveryMocks = vi.hoisted(() => ({ current: vi.fn(), assign: vi.fn(), reassign: vi.fn(), cancel: vi.fn(), riders: vi.fn(), arrival: vi.fn(), overrideArrival: vi.fn(), overridePin: vi.fn(), settings: vi.fn(), updateSettings: vi.fn() }))
 vi.mock('../api/ordersApi', () => ({ ordersApi: { list: mocks.list, detail: mocks.detail, cancel: mocks.cancel, ship: mocks.ship, collectCod: mocks.collectCod, deliver: mocks.deliver } }))
 vi.mock('../api/catalogApi', () => ({ storesApi: { list: mocks.stores } }))
 vi.mock('../api/settlementsApi', () => ({ adminSettlementsApi: { order: mocks.settlement } }))
 vi.mock('../api/deliveryApi', () => ({
-  deliveryAssignmentsApi: { current: deliveryMocks.current, assign: deliveryMocks.assign, reassign: deliveryMocks.reassign, cancel: deliveryMocks.cancel, arrival: deliveryMocks.arrival, overrideArrival: deliveryMocks.overrideArrival },
+  deliveryAssignmentsApi: { current: deliveryMocks.current, assign: deliveryMocks.assign, reassign: deliveryMocks.reassign, cancel: deliveryMocks.cancel, arrival: deliveryMocks.arrival, overrideArrival: deliveryMocks.overrideArrival, overridePin: deliveryMocks.overridePin },
   riderArrivalSettingsApi: { get: deliveryMocks.settings, update: deliveryMocks.updateSettings },
   ridersApi: { list: deliveryMocks.riders },
 }))
@@ -110,6 +110,23 @@ describe('Platform Admin Orders', () => {
     expect(override).toBeEnabled()
     await user.click(override)
     await waitFor(() => expect(deliveryMocks.overrideArrival).toHaveBeenCalledWith(7, 'PICKUP', 'Verified by operations phone call', 3))
+  })
+
+  it('requires a reason for audited PIN override and keeps COD authority separate', async () => {
+    mocks.detail.mockResolvedValue({ ...detail, status: 'SHIPPED', paymentMethod: 'CASH_ON_DELIVERY', paymentStatus: 'PENDING' })
+    const assignment = { id: 12, version: 5, active: true, status: 'ARRIVED_CUSTOMER', orderId: 7,
+      orderNumber: 'ORD-700', riderId: 4, riderDisplayName: 'Rider Four', assignedAt: '2026-09-05T10:00:00',
+      proofRequired: true, failedPinAttempts: 2, pinLockedUntil: null, history: [] }
+    deliveryMocks.current.mockResolvedValue(assignment)
+    deliveryMocks.overridePin.mockResolvedValue({ ...assignment, version: 6, proofRequired: false })
+    render(<MemoryRouter><OrdersPage /></MemoryRouter>)
+    const user = userEvent.setup(); await user.click(await screen.findByRole('button', { name: 'View' }))
+    const override = await screen.findByRole('button', { name: 'Override delivery PIN requirement' })
+    expect(override).toBeDisabled()
+    await user.type(screen.getByLabelText('Delivery PIN override reason'), 'Customer phone is unavailable')
+    expect(override).toBeEnabled(); await user.click(override)
+    await waitFor(() => expect(deliveryMocks.overridePin).toHaveBeenCalledWith(7, 'Customer phone is unavailable', expect.any(String), 5))
+    expect(mocks.collectCod).not.toHaveBeenCalled()
   })
 
   it('delivers only a shipped order with Shipment data and requires confirmation', async () => {

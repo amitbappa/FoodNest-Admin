@@ -103,6 +103,9 @@ export interface DeliveryAssignment {
   deliveredAt: string | null
   cancelledAt: string | null
   cancellationReason: string | null
+  proofRequired: boolean
+  failedPinAttempts: number
+  pinLockedUntil: string | null
   history: DeliveryHistory[]
 }
 
