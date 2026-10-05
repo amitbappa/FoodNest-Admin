@@ -35,6 +35,9 @@ export interface RiderProfile {
   drivingLicenceNumber?: string | null
   identityDocumentType?: string | null
   identityDocumentLastFour?: string | null
+  deliveryProviderId: number
+  deliveryProviderName: string
+  deliveryProviderType: 'PLATFORM' | 'SELLER' | 'THIRD_PARTY'
 }
 
 export interface RiderVerificationSummary {
@@ -86,6 +89,10 @@ export interface DeliveryAssignment {
   orderChannel: OrderChannel
   storeId: number | null
   storeName: string | null
+  deliveryOwner: 'PLATFORM' | 'SELLER' | 'THIRD_PARTY'
+  deliveryProviderId: number | null
+  deliveryProviderName: string | null
+  deliveryProviderType: 'PLATFORM' | 'SELLER' | 'THIRD_PARTY'
   riderId: number
   riderDisplayName: string
   customerName: string | null
