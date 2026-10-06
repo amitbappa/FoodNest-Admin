@@ -6,8 +6,11 @@ import { DeliveryAssignmentPanel } from '../components/DeliveryAssignmentPanel'
 import { RiderDeliveryDetailPage } from '../pages/RiderDeliveryDetailPage'
 import { ApiError } from '../api/client'
 
-const mocks = vi.hoisted(() => ({ current: vi.fn(), assign: vi.fn(), reassign: vi.fn(), cancel: vi.fn(), riders: vi.fn(), detail: vi.fn(), action: vi.fn(), logout: vi.fn() }))
-vi.mock('../api/deliveryApi', () => ({ deliveryAssignmentsApi: { current: mocks.current, assign: mocks.assign, reassign: mocks.reassign, cancel: mocks.cancel }, ridersApi: { list: mocks.riders } }))
+const mocks = vi.hoisted(() => ({ current: vi.fn(), eligible: vi.fn(), assign: vi.fn(), reassign: vi.fn(), cancel: vi.fn(), settings: vi.fn(), updateSettings: vi.fn(), detail: vi.fn(), action: vi.fn(), logout: vi.fn() }))
+vi.mock('../api/deliveryApi', () => ({
+  deliveryAssignmentsApi: { current: mocks.current, eligibleRiders: mocks.eligible, assign: mocks.assign, reassign: mocks.reassign, cancel: mocks.cancel },
+  riderArrivalSettingsApi: { get: mocks.settings, update: mocks.updateSettings },
+}))
 vi.mock('../api/riderApi', () => ({ riderApi: { delivery: mocks.detail, action: mocks.action } }))
 vi.mock('../auth/RiderAuthContext', () => ({ useRiderAuth: () => ({ token: 'rider-token', logout: mocks.logout }) }))
 
@@ -16,7 +19,11 @@ const assignment = { id: 5, version: 0, active: true, status: 'ASSIGNED', orderI
 
 beforeEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockReset())
-  mocks.riders.mockResolvedValue({ content: [{ id: 2, displayName: 'Rider Two', active: true, available: true }], number: 0, totalPages: 1 })
+  mocks.eligible.mockResolvedValue({ orderId: 14, deliveryOwner: 'SELLER', deliveryProviderId: 7,
+    deliveryProviderName: 'Green Kitchen Delivery', deliveryProviderType: 'SELLER',
+    riders: [{ id: 2, displayName: 'Rider Two', active: true, available: true, deliveryProviderId: 7 }] })
+  mocks.settings.mockResolvedValue({ pickupRadiusMeters: 100, customerRadiusMeters: 150,
+    maxAccuracyMeters: 100, maxLocationAgeSeconds: 120, dwellSeconds: 15 })
   mocks.assign.mockResolvedValue(assignment); mocks.detail.mockResolvedValue(assignment); mocks.action.mockResolvedValue({ ...assignment, version: 1, status: 'ACCEPTED' })
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
@@ -27,8 +34,41 @@ describe('Rider delivery workflow UI', () => {
     render(<MemoryRouter><DeliveryAssignmentPanel orderId={14} eligible onActiveChange={active} /></MemoryRouter>)
     await userEvent.selectOptions(await screen.findByLabelText('Available Rider'), '2')
     await userEvent.click(screen.getByRole('button', { name: 'Assign Rider' }))
+    expect(mocks.eligible).toHaveBeenCalledWith(14)
     await waitFor(() => expect(mocks.assign).toHaveBeenCalledWith(14, 2))
     expect(active).toHaveBeenCalledWith(true)
+  })
+
+  it('shows only order-provider Riders and explains an empty eligible set', async () => {
+    mocks.current.mockRejectedValue(new ApiError(404, 'Delivery assignment not found'))
+    mocks.eligible.mockResolvedValueOnce({ orderId: 14, deliveryOwner: 'SELLER', deliveryProviderId: 11,
+      deliveryProviderName: 'QA Fish Market Delivery', deliveryProviderType: 'SELLER', riders: [] })
+    const rendered = render(<MemoryRouter><DeliveryAssignmentPanel orderId={14} eligible onActiveChange={vi.fn()} /></MemoryRouter>)
+    expect(await screen.findByText('QA Fish Market Delivery')).toBeVisible()
+    expect(screen.getByText('Seller')).toBeVisible()
+    expect(screen.getByText('No eligible Riders for QA Fish Market Delivery.')).toBeVisible()
+    expect(screen.queryByText('Demo Rider')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Available Rider')).not.toBeInTheDocument()
+    rendered.unmount()
+
+    mocks.eligible.mockResolvedValueOnce({ orderId: 14, deliveryOwner: 'SELLER', deliveryProviderId: 11,
+      deliveryProviderName: 'QA Fish Market Delivery', deliveryProviderType: 'SELLER',
+      riders: [{ id: 8, displayName: 'Fish Market Rider', active: true, available: true, deliveryProviderId: 11 }] })
+    render(<MemoryRouter><DeliveryAssignmentPanel orderId={14} eligible onActiveChange={vi.fn()} /></MemoryRouter>)
+    expect(await screen.findByRole('option', { name: 'Fish Market Rider' })).toBeVisible()
+    expect(screen.queryByRole('option', { name: 'Demo Rider' })).not.toBeInTheDocument()
+  })
+
+  it('uses the same order-scoped eligible Riders for reassignment', async () => {
+    mocks.current.mockResolvedValue(assignment)
+    mocks.eligible.mockResolvedValue({ orderId: 14, deliveryOwner: 'SELLER', deliveryProviderId: 7,
+      deliveryProviderName: 'Green Kitchen Delivery', deliveryProviderType: 'SELLER',
+      riders: [{ id: 9, displayName: 'Replacement Seller Rider', active: true, available: true, deliveryProviderId: 7 }] })
+    mocks.reassign.mockResolvedValue({ ...assignment, riderId: 9, riderDisplayName: 'Replacement Seller Rider' })
+    render(<MemoryRouter><DeliveryAssignmentPanel orderId={14} eligible onActiveChange={vi.fn()} /></MemoryRouter>)
+    await userEvent.selectOptions(await screen.findByLabelText('Replacement Rider'), '9')
+    await userEvent.click(screen.getByRole('button', { name: 'Reassign Rider' }))
+    await waitFor(() => expect(mocks.reassign).toHaveBeenCalledWith(14, 9, 0, undefined))
   })
 
   it('shows Rider-safe delivery data and advances only the current assignment version', async () => {

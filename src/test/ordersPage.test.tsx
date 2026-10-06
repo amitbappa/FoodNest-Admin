@@ -7,14 +7,13 @@ import type { AdminOrderDetail, AdminOrderSummary } from '../types/orders'
 import { ApiError } from '../api/client'
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn(), settlement: vi.fn(), cancel: vi.fn(), ship: vi.fn(), collectCod: vi.fn(), deliver: vi.fn(), stores: vi.fn() }))
-const deliveryMocks = vi.hoisted(() => ({ current: vi.fn(), assign: vi.fn(), reassign: vi.fn(), cancel: vi.fn(), riders: vi.fn(), arrival: vi.fn(), overrideArrival: vi.fn(), overridePin: vi.fn(), settings: vi.fn(), updateSettings: vi.fn() }))
+const deliveryMocks = vi.hoisted(() => ({ current: vi.fn(), eligible: vi.fn(), assign: vi.fn(), reassign: vi.fn(), cancel: vi.fn(), arrival: vi.fn(), overrideArrival: vi.fn(), overridePin: vi.fn(), settings: vi.fn(), updateSettings: vi.fn() }))
 vi.mock('../api/ordersApi', () => ({ ordersApi: { list: mocks.list, detail: mocks.detail, cancel: mocks.cancel, ship: mocks.ship, collectCod: mocks.collectCod, deliver: mocks.deliver } }))
 vi.mock('../api/catalogApi', () => ({ storesApi: { list: mocks.stores } }))
 vi.mock('../api/settlementsApi', () => ({ adminSettlementsApi: { order: mocks.settlement } }))
 vi.mock('../api/deliveryApi', () => ({
-  deliveryAssignmentsApi: { current: deliveryMocks.current, assign: deliveryMocks.assign, reassign: deliveryMocks.reassign, cancel: deliveryMocks.cancel, arrival: deliveryMocks.arrival, overrideArrival: deliveryMocks.overrideArrival, overridePin: deliveryMocks.overridePin },
+  deliveryAssignmentsApi: { current: deliveryMocks.current, eligibleRiders: deliveryMocks.eligible, assign: deliveryMocks.assign, reassign: deliveryMocks.reassign, cancel: deliveryMocks.cancel, arrival: deliveryMocks.arrival, overrideArrival: deliveryMocks.overrideArrival, overridePin: deliveryMocks.overridePin },
   riderArrivalSettingsApi: { get: deliveryMocks.settings, update: deliveryMocks.updateSettings },
-  ridersApi: { list: deliveryMocks.riders },
 }))
 
 const summary: AdminOrderSummary = { id: 7, orderNumber: 'ORD-700', status: 'CREATED', channel: 'FOOD', storeId: 3, storeName: 'Green Kitchen', storeType: 'RESTAURANT', customerName: 'QA Customer', createdAt: '2026-08-15T10:00:00', totalAmount: 210, payableAmount: 210, currency: 'INR', paymentMethod: 'SANDBOX', paymentStatus: 'PENDING', paymentCurrency: 'INR', paymentAmount: 210 }
@@ -30,7 +29,9 @@ beforeEach(() => {
   deliveryMocks.arrival.mockResolvedValue({ eligible: false, targetType: null, distanceMeters: null, radiusMeters: 0, accuracyMeters: null, locationAgeSeconds: null, dwellSatisfied: false, reasonCode: 'WRONG_STATE' })
   mocks.list.mockResolvedValue(page([summary])); mocks.detail.mockResolvedValue(detail); mocks.settlement.mockResolvedValue(settlement); mocks.stores.mockResolvedValue({ ...page([]), content: [store] })
   mocks.cancel.mockResolvedValue(undefined); mocks.ship.mockResolvedValue(undefined); mocks.collectCod.mockResolvedValue(undefined); mocks.deliver.mockResolvedValue(undefined)
-  deliveryMocks.current.mockRejectedValue(new ApiError(404, 'Delivery assignment not found')); deliveryMocks.riders.mockResolvedValue(page([]))
+  deliveryMocks.current.mockRejectedValue(new ApiError(404, 'Delivery assignment not found'))
+  deliveryMocks.eligible.mockResolvedValue({ orderId: 7, deliveryOwner: 'PLATFORM', deliveryProviderId: 1,
+    deliveryProviderName: 'Bazaarilla', deliveryProviderType: 'PLATFORM', riders: [] })
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
 

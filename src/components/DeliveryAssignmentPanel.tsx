@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from '../api/client'
-import { deliveryAssignmentsApi, riderArrivalSettingsApi, ridersApi } from '../api/deliveryApi'
-import type { ArrivalEligibility, DeliveryAssignment, RiderArrivalSettings, RiderProfile } from '../types/delivery'
+import { deliveryAssignmentsApi, riderArrivalSettingsApi } from '../api/deliveryApi'
+import type { ArrivalEligibility, DeliveryAssignment, EligibleRiders, RiderArrivalSettings, RiderProfile } from '../types/delivery'
 import { Feedback } from './Feedback'
 import { labelEnum } from '../utils/format'
 
 const dateTime = (value: string | null) => value ? new Date(value).toLocaleString() : '—'
 
 export function DeliveryAssignmentPanel({ orderId, eligible, onActiveChange }: { orderId: number; eligible: boolean; onActiveChange(active: boolean): void }) {
-  const [assignment, setAssignment] = useState<DeliveryAssignment | null>(null); const [riders, setRiders] = useState<RiderProfile[]>([]); const [riderId, setRiderId] = useState(0)
+  const [assignment, setAssignment] = useState<DeliveryAssignment | null>(null); const [eligibility, setEligibility] = useState<EligibleRiders | null>(null); const [riders, setRiders] = useState<RiderProfile[]>([]); const [riderId, setRiderId] = useState(0)
   const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [reason, setReason] = useState('')
   const load = useCallback(async () => {
-    setLoading(true); setError('')
+    setLoading(true); setError(''); setEligibility(null); setRiders([]); setRiderId(0)
     try { const value = await deliveryAssignmentsApi.current(orderId); setAssignment(value); onActiveChange(value.active) }
     catch (failure) { if (failure instanceof ApiError && failure.status === 404) { setAssignment(null); onActiveChange(false) } else setError(failure instanceof Error ? failure.message : 'Delivery assignment could not be loaded') }
-    try { const page = await ridersApi.list({ active: true, available: true, size: 100 }); setRiders(page.content); if (page.content.length === 1) setRiderId(page.content[0].id) }
-    catch (failure) { setError(failure instanceof Error ? failure.message : 'Available Riders could not be loaded') }
+    try { const value = await deliveryAssignmentsApi.eligibleRiders(orderId); setEligibility(value); setRiders(value.riders); setRiderId(value.riders.length === 1 ? value.riders[0].id : 0) }
+    catch (failure) { setEligibility(null); setRiders([]); setRiderId(0); setError(failure instanceof Error ? failure.message : 'Available Riders could not be loaded') }
     finally { setLoading(false) }
   }, [orderId, onActiveChange])
   useEffect(() => { void load() }, [load])
@@ -28,10 +28,11 @@ export function DeliveryAssignmentPanel({ orderId, eligible, onActiveChange }: {
     {assignment?.active && <ArrivalOperations orderId={orderId} assignment={assignment} onUpdated={(updated) => { setAssignment(updated); void load() }} />}
     {assignment?.active && <PinOverrideOperations orderId={orderId} assignment={assignment} onUpdated={(updated) => { setAssignment(updated); void load() }} />}
     {!assignment && !eligible && <p>Assignment becomes available when the Store marks this confirmed order Ready for Pickup.</p>}
-    {(eligible || assignment?.active) && <div className="operator-actions"><label htmlFor={`rider-${orderId}`}>{assignment?.active ? 'Replacement Rider' : 'Available Rider'}</label><select id={`rider-${orderId}`} value={riderId || ''} onChange={(event) => setRiderId(Number(event.target.value))}><option value="">Choose a Rider</option>{riders.filter((rider) => rider.id !== assignment?.riderId).map((rider) => <option key={rider.id} value={rider.id}>{rider.displayName}</option>)}</select>
-      {assignment?.active && <textarea aria-label="Assignment reason" maxLength={500} placeholder="Reason for reassignment or cancellation" value={reason} onChange={(event) => setReason(event.target.value)} />}
-      <button disabled={busy || !riderId} onClick={() => void assign()}>{busy ? 'Updating…' : assignment?.active ? 'Reassign Rider' : 'Assign Rider'}</button>
-      {assignment?.active && <button className="danger" disabled={busy || !reason.trim()} onClick={() => void cancel()}>Cancel assignment</button>}
+    {eligibility && <dl><dt>Delivery owner</dt><dd>{labelEnum(eligibility.deliveryOwner)}</dd><dt>Provider</dt><dd>{eligibility.deliveryProviderName}</dd></dl>}
+    {(eligible || assignment?.active) && eligibility && <div className="operator-actions"><h4>Available Riders</h4>
+      {riders.length > 0 ? <><label htmlFor={`rider-${orderId}`}>{assignment?.active ? 'Replacement Rider' : 'Available Rider'}</label><select id={`rider-${orderId}`} value={riderId || ''} onChange={(event) => setRiderId(Number(event.target.value))}><option value="">Choose a Rider</option>{riders.filter((rider) => rider.id !== assignment?.riderId).map((rider) => <option key={rider.id} value={rider.id}>{rider.displayName}</option>)}</select>
+        <button disabled={busy || !riderId} onClick={() => void assign()}>{busy ? 'Updating…' : assignment?.active ? 'Reassign Rider' : 'Assign Rider'}</button></> : <div><p className="empty">No eligible Riders for {eligibility.deliveryProviderName}.</p><small>No eligible Riders are currently linked to this delivery provider.</small></div>}
+      {assignment?.active && <><textarea aria-label="Assignment reason" maxLength={500} placeholder="Reason for reassignment or cancellation" value={reason} onChange={(event) => setReason(event.target.value)} /><button className="danger" disabled={busy || !reason.trim()} onClick={() => void cancel()}>Cancel assignment</button></>}
     </div>}
   </section>
 }
