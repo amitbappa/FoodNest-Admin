@@ -1,5 +1,5 @@
 import { apiRequest } from './client'
-import type { AdminRiderDetail, ArrivalEligibility, DeliveryAssignment, RiderAccountStatus, RiderArrivalSettings, RiderOfficeVerification, RiderPage, RiderProfile } from '../types/delivery'
+import type { AdminRiderDetail, ArrivalEligibility, DeliveryAssignment, EligibleRiders, RiderAccountStatus, RiderArrivalSettings, RiderOfficeVerification, RiderPage, RiderProfile } from '../types/delivery'
 
 const riderQuery = (filters: { page?: number; size?: number; active?: boolean; available?: boolean; search?: string }) => {
   const params = new URLSearchParams()
@@ -38,6 +38,7 @@ export const ridersApi = {
 
 export const deliveryAssignmentsApi = {
   current: (orderId: number) => apiRequest<DeliveryAssignment>(`/api/admin/orders/${orderId}/delivery-assignment`),
+  eligibleRiders: (orderId: number) => apiRequest<EligibleRiders>(`/api/admin/orders/${orderId}/delivery-assignment/eligible-riders`),
   arrival: (orderId: number) => apiRequest<ArrivalEligibility>(`/api/admin/orders/${orderId}/delivery-assignment/arrival-eligibility`),
   overrideArrival: (orderId: number, targetType: 'PICKUP' | 'CUSTOMER', reason: string, expectedVersion: number) =>
     apiRequest<DeliveryAssignment>(`/api/admin/orders/${orderId}/delivery-assignment/arrival-override`, {

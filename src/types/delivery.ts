@@ -40,6 +40,15 @@ export interface RiderProfile {
   deliveryProviderType: 'PLATFORM' | 'SELLER' | 'THIRD_PARTY'
 }
 
+export interface EligibleRiders {
+  orderId: number
+  deliveryOwner: 'PLATFORM' | 'SELLER' | 'THIRD_PARTY'
+  deliveryProviderId: number
+  deliveryProviderName: string
+  deliveryProviderType: 'PLATFORM' | 'SELLER' | 'THIRD_PARTY'
+  riders: RiderProfile[]
+}
+
 export interface RiderVerificationSummary {
   status: RiderOfficeVerificationStatus
   version: number

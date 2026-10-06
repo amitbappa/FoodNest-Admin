@@ -23,10 +23,12 @@ describe('Rider delivery API contracts', () => {
     await ridersApi.verifyOffice(3, 3, 'Checked in person')
     await ridersApi.failVerification(3, 4, 'Original could not be validated')
     await deliveryAssignmentsApi.assign(14, 3)
+    await deliveryAssignmentsApi.eligibleRiders(14)
     await deliveryAssignmentsApi.reassign(14, 4, 2, 'Coverage')
     await deliveryAssignmentsApi.cancel(14, 3, 'Order held')
     const calls = vi.mocked(fetch).mock.calls
     expect(String(calls[0][0])).toContain('active=true&available=true&search=Rider')
+    expect(calls.some(([url, init]) => String(url).endsWith('/api/admin/orders/14/delivery-assignment/eligible-riders') && !init?.method)).toBe(true)
     expect(calls.some(([url, init]) => String(url).endsWith('/delivery-assignment/reassign') && init?.body === '{"riderId":4,"expectedVersion":2,"reason":"Coverage"}')).toBe(true)
     expect(calls.some(([url, init]) => String(url).endsWith('/delivery-assignment/cancel') && init?.body === '{"expectedVersion":3,"reason":"Order held"}')).toBe(true)
     expect(calls.some(([url, init]) => String(url).endsWith('/office-verification/start') && init?.body === '{"expectedVersion":0}')).toBe(true)
