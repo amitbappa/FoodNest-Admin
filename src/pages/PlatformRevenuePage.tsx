@@ -1,6 +1,36 @@
 import {useEffect,useState} from 'react'
 import {deliveryEconomicsApi} from '../api/deliveryEconomicsApi'
 import {Feedback} from '../components/Feedback'
-import type {PlatformRevenue} from '../types/deliveryEconomics'
-import {money} from '../utils/format'
-export function PlatformRevenuePage(){const [value,setValue]=useState<PlatformRevenue|null>(null),[error,setError]=useState('');useEffect(()=>{void deliveryEconomicsApi.revenue().then(setValue).catch((e:unknown)=>setError(e instanceof Error?e.message:'Revenue could not be loaded'))},[]);return <><div className="page-heading"><div><h1>Platform Revenue</h1><p>Bazaarilla revenue and explicit subsidy. Collected pass-through money is excluded.</p></div></div>{error&&<Feedback kind="error" message={error}/>} {value&&<section className="metric-grid"><article className="metric-card"><span>Customer platform fees</span><strong>{money(value.customerPlatformFees,value.currency)}</strong></article><article className="metric-card"><span>Seller commission</span><strong>{money(value.sellerCommissions,value.currency)}</strong></article><article className="metric-card"><span>Delivery margin</span><strong>{money(value.deliveryMargins,value.currency)}</strong></article><article className="metric-card"><span>Delivery service fees</span><strong>{money(value.deliveryServiceFees,value.currency)}</strong></article><article className="metric-card"><span>Platform subsidy</span><strong>-{money(value.platformSubsidies,value.currency)}</strong></article><article className="metric-card"><span>Net platform revenue</span><strong>{money(value.netPlatformRevenue,value.currency)}</strong></article></section>}</>}
+import {statementMoney} from '../utils/statementMoney'
+import type {PlatformFinancialReport} from '../types/platformFinancialReport'
+
+export function PlatformRevenuePage(){
+ const [value,setValue]=useState<PlatformFinancialReport|null>(null),[error,setError]=useState('')
+ useEffect(()=>{let active=true;void deliveryEconomicsApi.financialReport().then(v=>{if(active)setValue(v)}).catch((e:unknown)=>{if(active)setError(e instanceof Error?e.message:'Financial report could not be loaded')});return()=>{active=false}},[])
+ return <><div className="page-heading"><div><h1>Platform Revenue</h1><p>Recorded financial components — all recorded history, separated by currency and state.</p></div></div>
+  <p role="note">Revenue recognition is not established. Quotes, collected-payment records, internal liabilities and refund details are separate representations. No bank-reconciled net revenue is calculated; pass-through money is excluded from any revenue claim.</p>
+  {error&&<Feedback kind="error" message={error}/>}
+  {!value&&!error&&<p role="status">Loading recorded financial components…</p>}
+  {value&&<>
+   <h2>Quoted snapshots (includes unpaid/cancelled buckets; not revenue)</h2>
+   {!value.snapshots.length&&<p>No recorded snapshots.</p>}
+   {value.snapshots.map(s=><section key={[s.currency,s.orderStatus,s.paymentStatus,s.paymentMethod,s.calculationVersion,s.deliveryOwner,s.recipient,s.paymentCollector,s.compensationResponsibility].join('|')} aria-label={`${s.currency} ${s.orderStatus} ${s.paymentStatus} snapshot`}>
+    <h3>{s.currency} · {s.orderStatus} / {s.paymentMethod} {s.paymentStatus} · {s.calculationVersion} ({s.orders} orders)</h3><p>Captured {s.deliveryOwner} / recipient {s.recipient}; collector {s.paymentCollector}; compensation {s.compensationResponsibility} (contractual payer not established by these attributes).</p>
+    <p>Customer delivery fee {statementMoney(s.customerDeliveryFees,s.currency)}; seller merchandise {statementMoney(s.sellerMerchandise,s.currency)}; seller delivery entitlement {statementMoney(s.sellerDelivery,s.currency)}; seller net snapshot {statementMoney(s.sellerNet,s.currency)}.</p>
+    <p>Quoted platform fee {statementMoney(s.customerPlatformFees,s.currency)}; commission {statementMoney(s.sellerCommission,s.currency)}; delivery gross margin {statementMoney(s.deliveryGrossMargins,s.currency)}; captured service fees {statementMoney(s.capturedServiceFees,s.currency)}; subsidy {statementMoney(s.subsidies,s.currency)}.</p>
+    <p>Quoted contribution estimate: {statementMoney(s.quotedContributionEstimate,s.currency)}. Not recognized revenue.</p>
+   </section>)}
+   <h2>Payment records (not final bank settlement)</h2>
+   {value.payments.map(p=><p key={[p.currency,p.method,p.status,p.orderStatus].join('|')}>{p.currency} · {p.method} {p.status} / order {p.orderStatus}: {statementMoney(p.recordedAmount,p.currency)} recorded; refund field {statementMoney(p.recordedRefundAmount,p.currency)}. {p.count} records; pending/failed amounts are not confirmed collection.</p>)}
+   <h2>Internal seller and delivery ledger records</h2>
+   <p>PAID means internally recorded, not verified bank payment. Rider BASE gross is not added to net payables.</p>
+   {[...value.sellerLedger,...value.deliveryLedger].map(l=><p key={[l.currency,l.recipient,l.component,l.status].join('|')}>{l.currency} · {l.recipient} / {l.component} / {l.status}: signed component {statementMoney(l.signedAmount,l.currency)}{l.net===null?'':`; recorded net ${statementMoney(l.net,l.currency)}`} ({l.count} records).</p>)}
+   <h2>Support refund allocations</h2>
+   <p>Only SUCCEEDED records represent completed allocations. Delivery responsibility is detail of the same refund, not an extra obligation. Payment refund fields overlap this history; do not add them.</p>
+   {value.refunds.map(r=><p key={[r.currency,r.provider,r.status].join('|')}>{r.currency} · {r.provider} {r.status}: customer {statementMoney(r.customerTotal,r.currency)}; seller debit {statementMoney(r.sellerDebit,r.currency)}; platform attribution {statementMoney(r.platformAttribution,r.currency)}; included delivery component {statementMoney(r.deliveryComponent,r.currency)} ; recorded platform promotion reversal {statementMoney(r.platformPromotionReversal,r.currency)} (detail, not an additional customer refund) ({r.count} records).</p>)}
+   <h2>Reconciliation exceptions</h2>
+   {value.exceptions.length?value.exceptions.map(e=><p role="alert" key={e.reason}>{e.reason.replaceAll('_',' ')}: {e.count}</p>):<p>No exceptions detected by these checks. This is not bank reconciliation.</p>}
+   {value.warnings.map(w=><p key={w}><small>{w}</small></p>)}
+  </>}
+ </>
+}

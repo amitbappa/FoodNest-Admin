@@ -1,3 +1,5 @@
+import { statementMoney } from '../utils/statementMoney'
+import { RiderFinancialStatement } from '../components/RiderFinancialStatement'
 import { useCallback, useEffect, useState } from 'react'
 import { ridersApi } from '../api/deliveryApi'
 import { deliveryEconomicsApi } from '../api/deliveryEconomicsApi'
@@ -35,7 +37,7 @@ function RiderRow({ rider, onChanged, onError, onInspect }: { rider: RiderProfil
   </td></tr>
 }
 
-const money = (value: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value)
+const money = statementMoney
 const when = (value: string | null | undefined) => value ? new Date(value).toLocaleString() : '—'
 
 const checks: { key: keyof RiderOfficeVerification; label: string; group: string }[] = [
@@ -83,10 +85,10 @@ function RiderDetail({ riderId, onClose }: { riderId: number; onClose(): void })
     <div className="detail-grid"><div><h3>{detail.profile.displayName}</h3><dl><dt>Rider ID</dt><dd>{detail.profile.riderCode}</dd><dt>Contact</dt><dd>{detail.profile.mobile}<br />{detail.profile.email}</dd><dt>Status</dt><dd>{detail.profile.accountStatus}</dd><dt>Availability</dt><dd>{detail.profile.availabilityStatus}</dd><dt>Vehicle</dt><dd>{detail.profile.vehicleType} · {detail.profile.vehicleNumber}</dd><dt>KYC</dt><dd>{detail.profile.kycStatus}</dd></dl></div>
       <div><h3>Current operation</h3>{detail.activeDelivery ? <dl><dt>Order</dt><dd>{detail.activeDelivery.orderNumber}</dd><dt>Status</dt><dd>{detail.activeDelivery.status}</dd><dt>Store</dt><dd>{detail.activeDelivery.storeName}</dd><dt>Assigned</dt><dd>{when(detail.activeDelivery.assignedAt)}</dd></dl> : <p>No active delivery.</p>}
       {detail.latestLocation ? <p><strong>{detail.latestLocation.stale ? 'Stale location' : 'Live location'}</strong><br />{detail.latestLocation.latitude}, {detail.latestLocation.longitude}<br /><small>Captured {when(detail.latestLocation.capturedAt)} · ±{detail.latestLocation.accuracy}m</small><br /><a href={`https://www.google.com/maps?q=${detail.latestLocation.latitude},${detail.latestLocation.longitude}`} target="_blank" rel="noreferrer">Open live position on map</a></p> : <p className="muted">No active location update.</p>}</div>
-      <div><h3>Month finances</h3><dl><dt>Earnings</dt><dd>{money(detail.money.totalEarnings)}</dd><dt>COD collected</dt><dd>{money(detail.money.cashCollected)}</dd><dt>Cash settled</dt><dd>{money(detail.money.cashSettled)}</dd><dt>Cash outstanding</dt><dd>{money(detail.money.cashOutstanding)}</dd><dt>Payout</dt><dd>{detail.money.payoutStatus ?? '—'}</dd></dl><small>COD custody and Rider earnings are reported separately.</small></div></div>
+      <div><RiderFinancialStatement statement={detail.money.statement} /></div></div>
     {detail.profile.deliveryProviderId!=null&&<section><h3>Delivery provider</h3><p>Current: <strong>{detail.profile.deliveryProviderName}</strong> · {detail.profile.deliveryProviderType}</p><div className="form-grid"><div className="field"><label htmlFor="rider-provider">Authorized provider</label><select id="rider-provider" value={providerId} onChange={e=>setProviderId(Number(e.target.value))}>{providers.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{p.name} · {p.providerType}</option>)}</select></div><div className="field"><label htmlFor="rider-provider-reason">Mandatory audit reason</label><input id="rider-provider-reason" value={providerReason} onChange={e=>setProviderReason(e.target.value)}/></div></div><button disabled={providerBusy||!providerReason.trim()||providerId===detail.profile.deliveryProviderId} onClick={()=>void changeProvider()}>Change Rider provider</button><p><small>An active delivery must finish before provider membership changes.</small></p></section>}
     <OfficeVerification rider={detail.profile} onApproved={onClose} />
-    <h3>Recent deliveries</h3>{detail.recentDeliveries.length ? <div className="table-wrap"><table><thead><tr><th>Order</th><th>Store</th><th>Status</th><th>Assigned</th><th>COD</th></tr></thead><tbody>{detail.recentDeliveries.map((delivery) => <tr key={delivery.id}><td>{delivery.orderNumber}</td><td>{delivery.storeName}</td><td>{delivery.status}</td><td>{when(delivery.assignedAt)}</td><td>{delivery.paymentMethod === 'CASH_ON_DELIVERY' ? money(delivery.paymentAmount ?? 0) : 'Prepaid'}</td></tr>)}</tbody></table></div> : <p>No deliveries.</p>}
+    <h3>Recent deliveries</h3>{detail.recentDeliveries.length ? <div className="table-wrap"><table><thead><tr><th>Order</th><th>Store</th><th>Status</th><th>Assigned</th><th>COD</th></tr></thead><tbody>{detail.recentDeliveries.map((delivery) => <tr key={delivery.id}><td>{delivery.orderNumber}</td><td>{delivery.storeName}</td><td>{delivery.status}</td><td>{when(delivery.assignedAt)}</td><td>{delivery.paymentMethod === 'CASH_ON_DELIVERY' ? money(delivery.paymentAmount ?? 0, delivery.currency) : 'Prepaid'}</td></tr>)}</tbody></table></div> : <p>No deliveries.</p>}
     <div className="detail-grid" style={{ marginTop: '1rem' }}><div><h3>Cash settlements</h3><p>{detail.settlements.length ? `${detail.settlements.length} recent settlement record(s)` : 'No settlements.'}</p></div><div><h3>Payouts</h3><p>{detail.payouts.length ? `${detail.payouts.length} recent payout record(s)` : 'No payouts.'}</p></div><div><h3>Issues</h3><p>{detail.issues.length ? `${detail.issues.length} issue(s) require review` : 'No Rider issues.'}</p></div></div>
   </>}</Modal>
 }
@@ -104,6 +106,6 @@ export function RidersPage() {
     {loading ? <p>Loading Riders…</p> : data?.content.filter((rider) => !status || rider.accountStatus === status).length ? <div className="table-wrap"><table><thead><tr><th>Rider</th><th>Account</th><th>Availability</th><th>Vehicle / KYC</th><th>Actions</th></tr></thead><tbody>{data.content.filter((rider) => !status || rider.accountStatus === status).map((rider) => <RiderRow key={rider.id} rider={rider} onChanged={load} onError={setError} onInspect={() => setInspectId(rider.id)} />)}</tbody></table></div> : <div className="empty">No Rider profiles match this search.</div>}
     {data && <Pagination page={data.number} totalPages={data.totalPages} onChange={setPage} />}
     {adding && <CreateRider onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load() }} />}
-    {inspectId && <RiderDetail riderId={inspectId} onClose={() => setInspectId(null)} />}
+    {inspectId && <RiderDetail key={inspectId} riderId={inspectId} onClose={() => setInspectId(null)} />}
   </>
 }

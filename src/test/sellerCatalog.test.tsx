@@ -210,7 +210,7 @@ describe('Seller catalog management frontend', () => {
     ))
     const request = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith('/products') && init?.method === 'POST')?.[1]
     const body = JSON.parse(String(request?.body))
-    expect(body).toMatchObject({ name: 'Hilsa Fish', price: '900', categoryId: 4, productType: 'FISH' })
+    expect(body).toMatchObject({ name: 'Hilsa Fish', price: '900', categoryId: 4, productType: 'FISH', imageUrl: null })
     expect(body).not.toHaveProperty('storeId')
     expect(body).not.toHaveProperty('currency')
   })
@@ -247,4 +247,28 @@ describe('Seller catalog management frontend', () => {
     expect(await screen.findByText('Store not found')).toBeVisible()
     expect(screen.queryByText('Hilsa Fish')).not.toBeInTheDocument()
   })
+  it.each([null, '   '])('preserves an omitted optional product image on edit (%s)', async (imageUrl) => {
+    window.history.replaceState({}, '', '/store-operator/stores/1/catalog')
+    const fetchMock = baseFetch()
+    fetchMock.mockImplementation((input, init) => {
+      const url = String(input)
+      if (url === '/api/admin/session/me') return json({}, 401)
+      if (url === '/api/store-operator/stores') return json([managerStore])
+      if (url.includes('/products?')) return json(page([{ ...product, imageUrl }]))
+      if (url.endsWith('/categories')) return json([{ id: 4, name: 'Fish', active: true }])
+      if (url.endsWith('/products/11') && init?.method === 'PUT') return json(product)
+      return json({}, 404)
+    })
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save Product' }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/products/11') && init?.method === 'PUT')).toBe(true))
+    const request = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith('/products/11') && init?.method === 'PUT')?.[1]
+    const body = JSON.parse(String(request?.body))
+    expect(body.imageUrl).toBeNull()
+    expect(body.name).toBe(product.name)
+    expect(body).not.toHaveProperty('price')
+    expect(body).not.toHaveProperty('stock')
+  })
+
 })

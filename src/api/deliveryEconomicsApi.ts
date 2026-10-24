@@ -1,3 +1,4 @@
+import type { PlatformFinancialReport } from '../types/platformFinancialReport'
 import {apiRequest} from './client'
 import type {DeliveryMode,DeliveryOwner,DeliveryProvider,DeliverySettlement,DeliverySettlementSummary,PlatformRevenue,ProviderRequest,StoreDeliveryPolicy} from '../types/deliveryEconomics'
 const root='/api/admin/delivery-economics'
@@ -11,6 +12,7 @@ export const deliveryEconomicsApi={
  settlements:(recipientType?:string)=>apiRequest<DeliverySettlement[]>(`${root}/settlements${recipientType?`?recipientType=${recipientType}`:''}`),
  settlementSummaries:(recipientType:string)=>apiRequest<DeliverySettlementSummary[]>(`${root}/settlement-summaries?recipientType=${recipientType}`),
  transition:(id:number,status:string,expectedVersion:number,reason:string)=>apiRequest<DeliverySettlement>(`${root}/settlements/${id}/status`,{method:'POST',body:JSON.stringify({status,expectedVersion,reason})}),
+ financialReport:()=>apiRequest<PlatformFinancialReport>(`${root}/platform-financial-report`),
  revenue:()=>apiRequest<PlatformRevenue>(`${root}/platform-revenue`),
  order:(id:number)=>apiRequest<Record<string,unknown>>(`${root}/orders/${id}`),
 }
