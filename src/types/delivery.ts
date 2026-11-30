@@ -1,3 +1,4 @@
+import type { RiderFinancialStatement } from './riderFinancialStatement'
 import type { Page } from './admin'
 import type { OrderChannel } from './catalog'
 import type { OrderAddress, OrderStatus, PaymentMethod, PaymentStatus } from './orders'
@@ -170,6 +171,7 @@ export interface RiderLocation {
 }
 
 export interface RiderMoneySummary {
+  statement?: RiderFinancialStatement | null;
   deliveryEarnings: number
   incentives: number
   adjustments: number

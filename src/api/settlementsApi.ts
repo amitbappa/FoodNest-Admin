@@ -1,5 +1,5 @@
 import { apiRequest, bearerApiRequest } from './client'
-import type { SettlementBalance, SettlementConfiguration, SettlementEntry, PayoutBatch, SettlementPage, OrderSettlementBreakdown } from '../types/settlements'
+import type { SettlementBalance, SettlementConfiguration, SettlementEntry, PayoutBatch, SettlementPage, OrderSettlementBreakdown, PayoutStart, PayoutObservation, PayoutDecision, PayoutCancel, PayoutSafety } from '../types/settlements'
 
 export const adminSettlementsApi = {
   stores: (page=0) => apiRequest<SettlementPage<SettlementBalance>>(`/api/admin/settlements/stores?page=${page}&size=50&sort=name,asc`),
@@ -9,11 +9,14 @@ export const adminSettlementsApi = {
   ledger: (storeId:number,status?:string,orderId?:number) => { const search=new URLSearchParams({size:'100',sort:'createdAt,desc'});if(status)search.set('status',status);if(orderId)search.set('orderId',String(orderId));return apiRequest<SettlementPage<SettlementEntry>>(`/api/admin/settlements/stores/${storeId}/ledger?${search}`) },
   payouts: (storeId:number) => apiRequest<SettlementPage<PayoutBatch>>(`/api/admin/settlements/stores/${storeId}/payouts?size=100&sort=createdAt,desc`),
   order: (orderId:number) => apiRequest<OrderSettlementBreakdown>(`/api/admin/settlements/orders/${orderId}`),
-  createPayout: (storeId:number, notes:string) => apiRequest<PayoutBatch>(`/api/admin/settlements/stores/${storeId}/payouts`,{method:'POST',body:JSON.stringify({idempotencyKey:crypto.randomUUID(),notes:notes||null})}),
-  processing: (id:number) => apiRequest<PayoutBatch>(`/api/admin/settlements/payouts/${id}/processing`,{method:'POST'}),
-  paid: (id:number, externalReference:string) => apiRequest<PayoutBatch>(`/api/admin/settlements/payouts/${id}/paid`,{method:'POST',body:JSON.stringify({externalReference})}),
-  failed: (id:number, reason:string) => apiRequest<PayoutBatch>(`/api/admin/settlements/payouts/${id}/failed`,{method:'POST',body:JSON.stringify({reason})}),
-  cancel: (id:number, reason:string) => apiRequest<PayoutBatch>(`/api/admin/settlements/payouts/${id}/cancel`,{method:'POST',body:JSON.stringify({reason})}),
+  createPayout: (storeId:number, notes:string, idempotencyKey:string) => apiRequest<PayoutBatch>(`/api/admin/settlements/stores/${storeId}/payouts`,{method:'POST',body:JSON.stringify({idempotencyKey,notes:notes||null})}),
+  pause: (storeId:number) => apiRequest<number[]>(`/api/admin/settlements/stores/${storeId}/payout-safety`),
+  safety: (id:number) => apiRequest<PayoutSafety>(`/api/admin/settlements/payouts/${id}/safety`),
+  processing: (id:number, body:PayoutStart) => apiRequest<PayoutBatch>(`/api/admin/settlements/payouts/${id}/processing`,{method:'POST',body:JSON.stringify(body)}),
+  observe: (id:number, body:PayoutObservation) => apiRequest<PayoutBatch>(`/api/admin/settlements/payouts/${id}/transfer-observations`,{method:'POST',body:JSON.stringify(body)}),
+  paid: (id:number, body:PayoutDecision) => apiRequest<PayoutBatch>(`/api/admin/settlements/payouts/${id}/paid`,{method:'POST',body:JSON.stringify(body)}),
+  failed: (id:number, body:PayoutDecision) => apiRequest<PayoutBatch>(`/api/admin/settlements/payouts/${id}/failed`,{method:'POST',body:JSON.stringify(body)}),
+  cancel: (id:number, body:PayoutCancel) => apiRequest<PayoutBatch>(`/api/admin/settlements/payouts/${id}/cancel`,{method:'POST',body:JSON.stringify(body)}),
 }
 
 export const storeSettlementsApi = {

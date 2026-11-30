@@ -1,0 +1,9 @@
+export interface PlatformFinancialReport {
+ scope: string; recognition: string;
+ snapshots: {currency:string;orderStatus:string;paymentStatus:string;paymentMethod:string;calculationVersion:string;deliveryOwner:string;recipient:string;paymentCollector:string;compensationResponsibility:string;orders:number;customerDeliveryFees:number;sellerMerchandise:number;sellerDelivery:number;sellerCommission:number;sellerNet:number;customerPlatformFees:number;deliveryGrossMargins:number;capturedServiceFees:number;subsidies:number;quotedContributionEstimate:number}[];
+ payments: {currency:string;method:string;status:string;orderStatus:string;count:number;recordedAmount:number;recordedRefundAmount:number}[];
+ sellerLedger: LedgerBucket[]; deliveryLedger: LedgerBucket[];
+ refunds: {currency:string;status:string;provider:string;count:number;customerTotal:number;sellerDebit:number;platformAttribution:number;deliveryComponent:number;platformPromotionReversal:number}[];
+ exceptions: {reason:string;count:number}[]; warnings:string[];
+}
+interface LedgerBucket {currency:string;recipient:string;component:string;status:string;count:number;gross:number|null;fee:number|null;signedAmount:number;net:number|null}
