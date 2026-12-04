@@ -34,22 +34,29 @@ export function StoreOperatorOrderDetailPage() {
     finally { setLoading(false) }
   }, [token, sid, oid, currentStore?.role, refreshStores, navigate, logout])
   useEffect(() => { void load() }, [load])
+  const canReject = order?.status === 'CREATED' || order?.status === 'CONFIRMED'
+  const possibleActions = order ? nextActions[order.fulfillmentStatus] ?? [] : []
+  const actions = possibleActions.filter(({ status }) =>
+    status === 'REJECTED' ? canReject : order?.fulfillmentBlockReason === null)
+  const blockReason = order && canReject && possibleActions.some(({ status }) => status !== 'REJECTED')
+    ? order.fulfillmentBlockReason ?? (order.fulfillmentBlockReason === undefined ? 'Refresh to check fulfillment eligibility.' : '')
+    : ''
   const transition = async (status: StoreFulfillmentStatus) => {
     if (!token || !order || busy) return
-    const action = nextActions[order.fulfillmentStatus]?.find((item) => item.status === status); if (!action) return
+    const action = actions.find((item) => item.status === status); if (!action) return
     if (!window.confirm(`${action.label} for ${order.orderNumber}?`)) return
     setBusy(true); setError('')
     try { await storeOperatorApi.transition(token, sid, oid, status, status === 'REJECTED' ? reason.trim() || undefined : undefined); await load() }
-    catch (failure) { setError(failure instanceof Error ? `${failure.message}. The order was refreshed.` : 'Transition failed. The order was refreshed.'); await load() }
+    catch (failure) { await load(); setError(failure instanceof Error ? failure.message : 'Transition failed.') }
     finally { setBusy(false) }
   }
-  const actions = order ? nextActions[order.fulfillmentStatus] ?? [] : []
   if (loading) return <p>Loading order…</p>
   if (!order) return <div className="empty">Order unavailable.</div>
   const address = order.shippingAddress
   const currency = order.currency || order.paymentCurrency || 'INR'
   return <><div className="page-heading"><div><h1>Order {order.orderNumber}</h1><p><Link to={`/store-operator/stores/${sid}/orders`}>Back to orders</Link></p></div><button className="secondary" onClick={() => void load()}>Refresh</button></div>
     {error && <Feedback message={error} kind="error" />}
+    {blockReason && <p role="status">{blockReason}</p>}
     <section className="operator-status-panel"><div><span>Fulfillment status</span><strong>{labelEnum(order.fulfillmentStatus)}</strong></div><div><span>Order status</span><strong>{labelEnum(order.status)}</strong></div>{actions.length > 0 && <div className="operator-actions">{actions.some((item) => item.status === 'REJECTED') && <textarea aria-label="Optional rejection reason" maxLength={1000} placeholder="Optional rejection reason" value={reason} onChange={(event) => setReason(event.target.value)} />}{actions.map((action) => <button key={action.status} className={action.danger ? 'danger' : ''} disabled={busy} onClick={() => void transition(action.status)}>{busy ? 'Updating…' : action.label}</button>)}</div>}</section>
     <section className="section-card" aria-label="Delivery partner status"><h2>Delivery partner — read only</h2>{delivery ? <dl><dt>Rider</dt><dd>{delivery.riderDisplayName}</dd><dt>Status</dt><dd>{labelEnum(delivery.status)}</dd><dt>Assigned</dt><dd>{dateTime(delivery.assignedAt)}</dd><dt>Picked up</dt><dd>{dateTime(delivery.pickedUpAt)}</dd><dt>Out for delivery</dt><dd>{dateTime(delivery.outForDeliveryAt)}</dd><dt>Delivered</dt><dd>{dateTime(delivery.deliveredAt)}</dd></dl> : <p>No Rider is currently recorded for this order.</p>}<p>Store Operators can view handoff progress but cannot assign Riders or collect COD.</p></section>
     <section className="detail-grid"><div><h2>Order</h2><dl><dt>ID</dt><dd>{order.id}</dd><dt>Created</dt><dd>{dateTime(order.createdAt)}</dd><dt>Updated</dt><dd>{dateTime(order.updatedAt)}</dd><dt>Channel</dt><dd>{order.channel}</dd><dt>Store</dt><dd>{order.storeName ?? '—'}</dd></dl></div><div><h2>Customer fulfillment</h2>{address ? <address>{address.fullName}<br />{address.phone}<br />{address.addressLine1}{address.addressLine2 && <><br />{address.addressLine2}</>}<br />{address.city}, {address.state} {address.postalCode}<br />{address.country}</address> : <p className="redacted">Fulfillment identity unavailable or redacted.</p>}<p><strong>Instructions:</strong> {order.deliveryInstructions ?? '—'}</p></div><div><h2>Payment — read only</h2><dl><dt>Provider</dt><dd>{order.paymentProvider ? labelEnum(order.paymentProvider) : 'None'}</dd><dt>Method</dt><dd>{paymentMethodLabel(order.paymentMethod)}</dd><dt>Status</dt><dd>{paymentStatusLabel(order.paymentMethod, order.paymentStatus, order.status)}</dd><dt>Amount</dt><dd>{order.paymentAmount == null ? '—' : money(order.paymentAmount, order.paymentCurrency)}</dd><dt>Provider payment</dt><dd>{order.providerPaymentReference ?? '—'}</dd><dt>Refund status</dt><dd>{labelEnum(order.refundStatus)}</dd><dt>Refunded amount</dt><dd>{order.refundedAmount == null ? '—' : money(order.refundedAmount, order.paymentCurrency)}</dd><dt>Refund reference</dt><dd>{order.refundReference ?? '—'}</dd></dl></div></section>

@@ -5,13 +5,13 @@ import { App } from '../App'
 
 const store = { id: 1, code: 'FOOD-1', name: 'Green Kitchen', type: 'RESTAURANT', channel: 'FOOD', active: true, acceptingOrders: true, currency: 'INR', description: 'Fresh meals', imageUrl: null, operationalStatus: 'OPEN', role: 'STORE_MANAGER' }
 const summary = { id: 2, orderNumber: 'FN-2', status: 'CONFIRMED', fulfillmentStatus: 'PENDING_ACCEPTANCE', channel: 'FOOD', storeId: 1, storeName: 'Green Kitchen', customerName: 'Customer', createdAt: '2026-01-01T10:00:00', totalAmount: 100, payableAmount: 100, currency: 'INR', paymentMethod: 'RAZORPAY', paymentStatus: 'SUCCESS', paymentCurrency: 'INR', paymentAmount: 100 }
-const detail = { ...summary, orderType: 'FOOD_ORDER', updatedAt: summary.createdAt, storeType: 'RESTAURANT', itemTotal: 100, optionTotal: 0, deliveryFee: 0, handlingFee: 0, tax: 0, discount: 0, shippingAddress: null, deliveryInstructions: null, estimatedPreparationMinutes: 20, items: [{ productId: 1, variantId: 1, productName: 'Meal', variantName: 'Regular', imageUrl: null, quantity: 1, quantityValue: null, unitType: null, unitPrice: 100, optionTotal: 0, lineTotal: 100, selectedOptionsSnapshot: '[]' }], statusHistory: [], shipmentId: null, shipmentCarrier: null, shipmentTrackingNumber: null, shippedAt: null, deliveredAt: null, paymentId: 1, paymentProvider: 'RAZORPAY', providerOrderReference: 'order_safe_2', providerPaymentReference: 'pay_safe_2', refundStatus: 'NONE', refundedAmount: null, refundReference: null, paymentCreatedAt: summary.createdAt, paymentUpdatedAt: summary.createdAt }
+const detail = { ...summary, fulfillmentBlockReason: null, orderType: 'FOOD_ORDER', updatedAt: summary.createdAt, storeType: 'RESTAURANT', itemTotal: 100, optionTotal: 0, deliveryFee: 0, handlingFee: 0, tax: 0, discount: 0, shippingAddress: null, deliveryInstructions: null, estimatedPreparationMinutes: 20, items: [{ productId: 1, variantId: 1, productName: 'Meal', variantName: 'Regular', imageUrl: null, quantity: 1, quantityValue: null, unitType: null, unitPrice: 100, optionTotal: 0, lineTotal: 100, selectedOptionsSnapshot: '[]' }], statusHistory: [], shipmentId: null, shipmentCarrier: null, shipmentTrackingNumber: null, shippedAt: null, deliveredAt: null, paymentId: 1, paymentProvider: 'RAZORPAY', providerOrderReference: 'order_safe_2', providerPaymentReference: 'pay_safe_2', refundStatus: 'NONE', refundedAmount: null, refundReference: null, paymentCreatedAt: summary.createdAt, paymentUpdatedAt: summary.createdAt }
 const settlement = { orderId: 2, orderNumber: 'FN-2', currency: 'INR', customerPayableTotal: 100, sellerMerchandiseCredit: 100, platformPromotionCredit: 0, promotionFunding: 'NONE', sellerDeliveryCredit: 0, sellerTaxCredit: 0, commissionRatePercent: 10, platformCommission: 10, netSellerPayable: 90, settlementStatus: 'PENDING', payoutBatchId: null }
 const json = (value: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } }))
 
 beforeEach(() => { sessionStorage.clear(); window.history.replaceState({}, '', '/store-operator'); vi.restoreAllMocks() })
 
-function mockOperatorFetch() {
+function mockOperatorFetch(readDetail: () => unknown = () => detail, transition?: () => Promise<Response>) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
     const url = String(input)
     if (url === '/api/admin/session/me') return json({}, 401)
@@ -20,10 +20,11 @@ function mockOperatorFetch() {
     if (url.includes('/orders/2/fulfillment-status')) {
       expect(init?.method).toBe('PATCH')
       expect(JSON.parse(String(init?.body))).toEqual({ status: 'ACCEPTED' })
+      if (transition) return transition()
       return json({ orderId: 2, storeId: 1, previousStatus: 'PENDING_ACCEPTANCE', status: 'ACCEPTED', actorRole: 'STORE_MANAGER', source: 'STORE_OPERATOR', reason: null, createdAt: detail.createdAt })
     }
     if (url.endsWith('/orders/2/delivery')) return json({ message: 'Delivery assignment not found' }, 404)
-    if (url.endsWith('/orders/2')) return json(detail)
+    if (url.endsWith('/orders/2')) return json(readDetail())
     if (url.includes('/orders?')) return json({ content: [summary], number: 0, size: 20, totalElements: 1, totalPages: 1 })
     return json({}, 401)
   })
@@ -71,7 +72,57 @@ describe('Store Operator frontend', () => {
     expect(await screen.findByRole('heading', { name: 'Order FN-2' })).toBeVisible()
     expect(screen.getByText('Cash on Delivery')).toBeVisible()
     expect(screen.getByText('Payment due')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Accept order' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: /collect|mark paid/i })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['PENDING', 'PENDING_ACCEPTANCE', 'Awaiting online payment confirmation. Order preparation is not yet available.', 'Accept order'],
+    ['FAILED', 'ACCEPTED', 'Online payment failed. Order preparation is not yet available.', 'Start preparing'],
+    ['PENDING', 'PREPARING', 'Awaiting online payment confirmation. Order preparation is not yet available.', 'Mark ready for pickup'],
+  ])('blocks %s payment at %s from the backend decision', async (status, step, reason, action) => {
+    sessionStorage.setItem('foodnest_store_operator_token', 'test-token')
+    window.history.replaceState({}, '', '/store-operator/stores/1/orders/2')
+    mockOperatorFetch(() => ({ ...detail, status: 'CREATED', paymentStatus: status, fulfillmentStatus: step, fulfillmentBlockReason: reason }))
+    render(<App />)
+    expect(await screen.findByText(reason)).toBeVisible()
+    expect(screen.queryByRole('button', { name: action })).not.toBeInTheDocument()
+    if (step === 'PENDING_ACCEPTANCE') expect(screen.getByRole('button', { name: 'Reject order' })).toBeEnabled()
+  })
+
+  it('loads verified payment on refresh and shows the next valid action after acceptance', async () => {
+    sessionStorage.setItem('foodnest_store_operator_token', 'test-token')
+    window.history.replaceState({}, '', '/store-operator/stores/1/orders/2')
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const reason = 'Awaiting online payment confirmation. Order preparation is not yet available.'
+    let current = { ...detail, status: 'CREATED', paymentStatus: 'PENDING', fulfillmentBlockReason: reason as string | null }
+    mockOperatorFetch(() => current, () => {
+      current = { ...detail, fulfillmentStatus: 'ACCEPTED' }
+      return json({ status: 'ACCEPTED' })
+    })
+    render(<App />)
+    expect(await screen.findByText(reason)).toBeVisible()
+    current = detail
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Accept order' }))
+    expect(await screen.findByRole('button', { name: 'Start preparing' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Accept order' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the backend rejection visible after refreshing a stale order', async () => {
+    sessionStorage.setItem('foodnest_store_operator_token', 'test-token')
+    window.history.replaceState({}, '', '/store-operator/stores/1/orders/2')
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const reason = 'Payment verification was reversed.'
+    let current = { ...detail, fulfillmentBlockReason: null as string | null }
+    mockOperatorFetch(() => current, () => {
+      current = { ...detail, fulfillmentBlockReason: reason }
+      return json({ message: reason }, 409)
+    })
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Accept order' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(reason)
+    expect(screen.queryByRole('button', { name: 'Accept order' })).not.toBeInTheDocument()
   })
 
   it('keeps promotion writes unavailable to Store Staff', async () => {
