@@ -6,9 +6,9 @@ import { OrdersPage } from '../pages/OrdersPage'
 import type { AdminOrderDetail, AdminOrderSummary } from '../types/orders'
 import { ApiError } from '../api/client'
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn(), settlement: vi.fn(), cancel: vi.fn(), ship: vi.fn(), collectCod: vi.fn(), deliver: vi.fn(), stores: vi.fn() }))
+const mocks = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn(), settlement: vi.fn(), cancel: vi.fn(), collectCod: vi.fn(), stores: vi.fn() }))
 const deliveryMocks = vi.hoisted(() => ({ current: vi.fn(), eligible: vi.fn(), assign: vi.fn(), reassign: vi.fn(), cancel: vi.fn(), arrival: vi.fn(), overrideArrival: vi.fn(), overridePin: vi.fn(), settings: vi.fn(), updateSettings: vi.fn() }))
-vi.mock('../api/ordersApi', () => ({ ordersApi: { list: mocks.list, detail: mocks.detail, cancel: mocks.cancel, ship: mocks.ship, collectCod: mocks.collectCod, deliver: mocks.deliver } }))
+vi.mock('../api/ordersApi', () => ({ ordersApi: { list: mocks.list, detail: mocks.detail, cancel: mocks.cancel, collectCod: mocks.collectCod } }))
 vi.mock('../api/catalogApi', () => ({ storesApi: { list: mocks.stores } }))
 vi.mock('../api/settlementsApi', () => ({ adminSettlementsApi: { order: mocks.settlement } }))
 vi.mock('../api/deliveryApi', () => ({
@@ -28,7 +28,7 @@ beforeEach(() => {
   deliveryMocks.settings.mockResolvedValue({ pickupRadiusMeters: 100, customerRadiusMeters: 150, maxAccuracyMeters: 100, maxLocationAgeSeconds: 120, dwellSeconds: 15 })
   deliveryMocks.arrival.mockResolvedValue({ eligible: false, targetType: null, distanceMeters: null, radiusMeters: 0, accuracyMeters: null, locationAgeSeconds: null, dwellSatisfied: false, reasonCode: 'WRONG_STATE' })
   mocks.list.mockResolvedValue(page([summary])); mocks.detail.mockResolvedValue(detail); mocks.settlement.mockResolvedValue(settlement); mocks.stores.mockResolvedValue({ ...page([]), content: [store] })
-  mocks.cancel.mockResolvedValue(undefined); mocks.ship.mockResolvedValue(undefined); mocks.collectCod.mockResolvedValue(undefined); mocks.deliver.mockResolvedValue(undefined)
+  mocks.cancel.mockResolvedValue(undefined); mocks.collectCod.mockResolvedValue(undefined)
   deliveryMocks.current.mockRejectedValue(new ApiError(404, 'Delivery assignment not found'))
   deliveryMocks.eligible.mockResolvedValue({ orderId: 7, deliveryOwner: 'PLATFORM', deliveryProviderId: 1,
     deliveryProviderName: 'Bazaarilla', deliveryProviderType: 'PLATFORM', riders: [] })
@@ -79,8 +79,22 @@ describe('Platform Admin Orders', () => {
     mocks.detail.mockResolvedValue(detail); mocks.cancel.mockRejectedValueOnce(new Error('Paid orders cannot be cancelled')); await user.click(await screen.findByRole('button', { name: 'View' })); await user.click(await screen.findByRole('button', { name: 'Cancel Order' })); expect(await screen.findByRole('alert')).toHaveTextContent('Paid orders cannot be cancelled')
   })
 
-  it('ships only through carrier input and backend-generated tracking lifecycle', async () => {
-    mocks.detail.mockResolvedValue({ ...detail, status: 'CONFIRMED' }); render(<MemoryRouter><OrdersPage /></MemoryRouter>); const user = userEvent.setup(); await user.click(await screen.findByRole('button', { name: 'View' })); await user.click(await screen.findByRole('button', { name: 'Ship Order' })); await user.type(screen.getByLabelText('Carrier *'), 'FoodNest Delivery'); const dialogs = screen.getAllByRole('dialog'); await user.click(within(dialogs.at(-1) as HTMLElement).getByRole('button', { name: 'Ship Order' })); await waitFor(() => expect(mocks.ship).toHaveBeenCalledWith(7, 'FoodNest Delivery'))
+  it('refreshes payment eligibility and enables Rider assignment only after capture', async () => {
+    const paymentBlock = 'Awaiting online payment confirmation. Order preparation is not yet available.'
+    mocks.detail.mockResolvedValueOnce({ ...detail, fulfillmentStatus: 'READY_FOR_PICKUP', fulfillmentBlockReason: paymentBlock })
+    mocks.detail.mockResolvedValue({ ...detail, status: 'CONFIRMED', paymentStatus: 'SUCCESS', fulfillmentStatus: 'READY_FOR_PICKUP', fulfillmentBlockReason: null })
+    deliveryMocks.eligible.mockResolvedValue({ orderId: 7, deliveryOwner: 'PLATFORM', deliveryProviderId: 1,
+      deliveryProviderName: 'Bazaarilla', deliveryProviderType: 'PLATFORM', riders: [{ id: 4, displayName: 'Rider Four' }] })
+    render(<MemoryRouter><OrdersPage /></MemoryRouter>)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'View' }))
+    expect(await screen.findByText(paymentBlock)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Assign Rider' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ship Order' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Refresh order' }))
+    expect(await screen.findByRole('button', { name: 'Assign Rider' })).toBeEnabled()
+    expect(screen.queryByText(paymentBlock)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ship Order' })).not.toBeInTheDocument()
   })
 
   it('shows active Rider assignment and removes conflicting legacy shipment actions', async () => {
@@ -130,8 +144,14 @@ describe('Platform Admin Orders', () => {
     expect(mocks.collectCod).not.toHaveBeenCalled()
   })
 
-  it('delivers only a shipped order with Shipment data and requires confirmation', async () => {
-    mocks.detail.mockResolvedValue({ ...detail, status: 'SHIPPED', shipmentId: 9, shipmentCarrier: 'FoodNest Delivery', shipmentTrackingNumber: 'TRK-9', shippedAt: '2026-08-15T11:00:00' }); render(<MemoryRouter><OrdersPage /></MemoryRouter>); const user = userEvent.setup(); await user.click(await screen.findByRole('button', { name: 'View' })); await user.click(await screen.findByRole('button', { name: 'Mark Delivered' })); await waitFor(() => expect(mocks.deliver).toHaveBeenCalledWith(7)); expect(window.confirm).toHaveBeenCalled()
+  it('shows historical tracking for an unassigned shipment without allowing Admin delivery completion', async () => {
+    mocks.detail.mockResolvedValue({ ...detail, status: 'SHIPPED', shipmentId: 9, shipmentCarrier: 'Historical carrier',
+      shipmentTrackingNumber: 'TRK-9', shippedAt: '2026-08-15T11:00:00', paymentStatus: 'SUCCESS' })
+    render(<MemoryRouter><OrdersPage /></MemoryRouter>)
+    await userEvent.click(await screen.findByRole('button', { name: 'View' }))
+    expect(await screen.findByText('TRK-9')).toBeVisible()
+    expect(await screen.findByText('Historical carrier')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Mark Delivered' })).not.toBeInTheDocument()
   })
 
   it('offers collection only for shipped pending COD and refreshes after success', async () => {

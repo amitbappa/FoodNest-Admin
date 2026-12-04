@@ -45,6 +45,7 @@ export interface AdminOrderDetail {
   refundStatus: RefundStatus; refundedAmount: number | null; refundReference: string | null
   paymentCreatedAt: string | null; paymentUpdatedAt: string | null
   fulfillmentStatus?: string
+  fulfillmentBlockReason?: string | null
 }
 
 export interface OrderFilters {

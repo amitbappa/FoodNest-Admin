@@ -30,20 +30,20 @@ beforeEach(() => {
 
 describe('Rider delivery workflow UI', () => {
   it('lets Admin assign only a concrete available Rider when the Store handoff is ready', async () => {
-    mocks.current.mockRejectedValue(new ApiError(404, 'Delivery assignment not found')); const active = vi.fn()
-    render(<MemoryRouter><DeliveryAssignmentPanel orderId={14} eligible onActiveChange={active} /></MemoryRouter>)
+    mocks.current.mockRejectedValueOnce(new ApiError(404, 'Delivery assignment not found')).mockResolvedValue(assignment)
+    render(<MemoryRouter><DeliveryAssignmentPanel orderId={14} eligible /></MemoryRouter>)
     await userEvent.selectOptions(await screen.findByLabelText('Available Rider'), '2')
     await userEvent.click(screen.getByRole('button', { name: 'Assign Rider' }))
     expect(mocks.eligible).toHaveBeenCalledWith(14)
     await waitFor(() => expect(mocks.assign).toHaveBeenCalledWith(14, 2))
-    expect(active).toHaveBeenCalledWith(true)
+    expect(await screen.findByRole('heading', { name: 'Delivery timeline' })).toBeVisible()
   })
 
   it('shows only order-provider Riders and explains an empty eligible set', async () => {
     mocks.current.mockRejectedValue(new ApiError(404, 'Delivery assignment not found'))
     mocks.eligible.mockResolvedValueOnce({ orderId: 14, deliveryOwner: 'SELLER', deliveryProviderId: 11,
       deliveryProviderName: 'QA Fish Market Delivery', deliveryProviderType: 'SELLER', riders: [] })
-    const rendered = render(<MemoryRouter><DeliveryAssignmentPanel orderId={14} eligible onActiveChange={vi.fn()} /></MemoryRouter>)
+    const rendered = render(<MemoryRouter><DeliveryAssignmentPanel orderId={14} eligible /></MemoryRouter>)
     expect(await screen.findByText('QA Fish Market Delivery')).toBeVisible()
     expect(screen.getByText('Seller')).toBeVisible()
     expect(screen.getByText('No eligible Riders for QA Fish Market Delivery.')).toBeVisible()
@@ -54,7 +54,7 @@ describe('Rider delivery workflow UI', () => {
     mocks.eligible.mockResolvedValueOnce({ orderId: 14, deliveryOwner: 'SELLER', deliveryProviderId: 11,
       deliveryProviderName: 'QA Fish Market Delivery', deliveryProviderType: 'SELLER',
       riders: [{ id: 8, displayName: 'Fish Market Rider', active: true, available: true, deliveryProviderId: 11 }] })
-    render(<MemoryRouter><DeliveryAssignmentPanel orderId={14} eligible onActiveChange={vi.fn()} /></MemoryRouter>)
+    render(<MemoryRouter><DeliveryAssignmentPanel orderId={14} eligible /></MemoryRouter>)
     expect(await screen.findByRole('option', { name: 'Fish Market Rider' })).toBeVisible()
     expect(screen.queryByRole('option', { name: 'Demo Rider' })).not.toBeInTheDocument()
   })
@@ -65,7 +65,7 @@ describe('Rider delivery workflow UI', () => {
       deliveryProviderName: 'Green Kitchen Delivery', deliveryProviderType: 'SELLER',
       riders: [{ id: 9, displayName: 'Replacement Seller Rider', active: true, available: true, deliveryProviderId: 7 }] })
     mocks.reassign.mockResolvedValue({ ...assignment, riderId: 9, riderDisplayName: 'Replacement Seller Rider' })
-    render(<MemoryRouter><DeliveryAssignmentPanel orderId={14} eligible onActiveChange={vi.fn()} /></MemoryRouter>)
+    render(<MemoryRouter><DeliveryAssignmentPanel orderId={14} eligible /></MemoryRouter>)
     await userEvent.selectOptions(await screen.findByLabelText('Replacement Rider'), '9')
     await userEvent.click(screen.getByRole('button', { name: 'Reassign Rider' }))
     await waitFor(() => expect(mocks.reassign).toHaveBeenCalledWith(14, 9, 0, undefined))

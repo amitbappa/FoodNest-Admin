@@ -7,19 +7,19 @@ import { labelEnum } from '../utils/format'
 
 const dateTime = (value: string | null) => value ? new Date(value).toLocaleString() : '—'
 
-export function DeliveryAssignmentPanel({ orderId, eligible, onActiveChange }: { orderId: number; eligible: boolean; onActiveChange(active: boolean): void }) {
+export function DeliveryAssignmentPanel({ orderId, eligible }: { orderId: number; eligible: boolean }) {
   const [assignment, setAssignment] = useState<DeliveryAssignment | null>(null); const [eligibility, setEligibility] = useState<EligibleRiders | null>(null); const [riders, setRiders] = useState<RiderProfile[]>([]); const [riderId, setRiderId] = useState(0)
   const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [reason, setReason] = useState('')
   const load = useCallback(async () => {
     setLoading(true); setError(''); setEligibility(null); setRiders([]); setRiderId(0)
-    try { const value = await deliveryAssignmentsApi.current(orderId); setAssignment(value); onActiveChange(value.active) }
-    catch (failure) { if (failure instanceof ApiError && failure.status === 404) { setAssignment(null); onActiveChange(false) } else setError(failure instanceof Error ? failure.message : 'Delivery assignment could not be loaded') }
+    try { const value = await deliveryAssignmentsApi.current(orderId); setAssignment(value) }
+    catch (failure) { if (failure instanceof ApiError && failure.status === 404) { setAssignment(null) } else setError(failure instanceof Error ? failure.message : 'Delivery assignment could not be loaded') }
     try { const value = await deliveryAssignmentsApi.eligibleRiders(orderId); setEligibility(value); setRiders(value.riders); setRiderId(value.riders.length === 1 ? value.riders[0].id : 0) }
     catch (failure) { setEligibility(null); setRiders([]); setRiderId(0); setError(failure instanceof Error ? failure.message : 'Available Riders could not be loaded') }
     finally { setLoading(false) }
-  }, [orderId, onActiveChange])
+  }, [orderId])
   useEffect(() => { void load() }, [load])
-  const assign = async () => { if (!riderId || busy) return; setBusy(true); setError(''); try { const value = assignment?.active ? await deliveryAssignmentsApi.reassign(orderId, riderId, assignment.version, reason.trim() || undefined) : await deliveryAssignmentsApi.assign(orderId, riderId); setAssignment(value); onActiveChange(value.active); setReason(''); await load() } catch (failure) { setError(`${failure instanceof Error ? failure.message : 'Assignment failed'}. Current state was refreshed.`); await load() } finally { setBusy(false) } }
+  const assign = async () => { if (!riderId || busy) return; setBusy(true); setError(''); try { const value = assignment?.active ? await deliveryAssignmentsApi.reassign(orderId, riderId, assignment.version, reason.trim() || undefined) : await deliveryAssignmentsApi.assign(orderId, riderId); setAssignment(value); setReason(''); await load() } catch (failure) { setError(`${failure instanceof Error ? failure.message : 'Assignment failed'}. Current state was refreshed.`); await load() } finally { setBusy(false) } }
   const cancel = async () => { if (!assignment?.active || !reason.trim() || busy || !window.confirm(`Cancel the Rider assignment for ${assignment.orderNumber}?`)) return; setBusy(true); setError(''); try { await deliveryAssignmentsApi.cancel(orderId, assignment.version, reason.trim()); setReason(''); await load() } catch (failure) { setError(`${failure instanceof Error ? failure.message : 'Assignment cancellation failed'}. Current state was refreshed.`); await load() } finally { setBusy(false) } }
   if (loading) return <section className="section-card"><h3>Rider delivery</h3><p>Loading assignment…</p></section>
   return <section className="section-card" aria-label="Rider delivery assignment"><div className="section-heading"><div><h3>Rider delivery</h3><p>Only Admin operations can assign or reassign delivery partners.</p></div><button className="secondary" onClick={() => void load()}>Refresh</button></div>
