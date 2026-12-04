@@ -71,6 +71,34 @@ describe('Rider delivery workflow UI', () => {
     await waitFor(() => expect(mocks.reassign).toHaveBeenCalledWith(14, 9, 0, undefined))
   })
 
+  it('refreshes a stale Rider selection and keeps the active assignment and Backend conflict', async () => {
+    const stale = { id: 9, displayName: 'Stale Seller Rider', active: true, available: true, deliveryProviderId: 7 }
+    const otherProvider = { ...stale, id: 10, displayName: 'Other Seller Rider', deliveryProviderId: 99 }
+    const valid = { ...stale, id: 12, displayName: 'Available Seller Rider' }
+    const eligible = { orderId: 14, deliveryOwner: 'SELLER', deliveryProviderId: 7,
+      deliveryProviderName: 'Green Kitchen Delivery', deliveryProviderType: 'SELLER' }
+    mocks.current.mockResolvedValue(assignment)
+    mocks.eligible.mockResolvedValueOnce({ ...eligible, riders: [stale, otherProvider] })
+      .mockResolvedValueOnce({ ...eligible, riders: [valid] })
+    mocks.reassign.mockRejectedValueOnce(new ApiError(409, 'Rider is not authorized for this delivery provider'))
+    render(<MemoryRouter><DeliveryAssignmentPanel orderId={14} eligible /></MemoryRouter>)
+
+    await userEvent.selectOptions(await screen.findByLabelText('Replacement Rider'), '9')
+    expect(screen.queryByRole('option', { name: 'Other Seller Rider' })).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Assignment reason'), 'Change delivery cover')
+    await userEvent.click(screen.getByRole('button', { name: 'Reassign Rider' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Rider is not authorized for this delivery provider')
+    expect(screen.getByText('Rider Two')).toBeVisible()
+    expect(screen.getByLabelText('Assignment reason')).toHaveValue('Change delivery cover')
+    expect(screen.queryByRole('option', { name: 'Stale Seller Rider' })).not.toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Available Seller Rider' })).toBeVisible()
+    expect(screen.getByLabelText('Replacement Rider')).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Reassign Rider' })).toBeDisabled()
+    expect(mocks.eligible).toHaveBeenCalledTimes(2)
+    expect(mocks.reassign).toHaveBeenCalledTimes(1)
+  })
+
   it('shows Rider-safe delivery data and advances only the current assignment version', async () => {
     render(<MemoryRouter initialEntries={['/rider/deliveries/5']}><Routes><Route path="/rider/deliveries/:deliveryId" element={<RiderDeliveryDetailPage />} /></Routes></MemoryRouter>)
     expect(await screen.findByRole('heading', { name: 'Delivery ORD-14' })).toBeVisible()

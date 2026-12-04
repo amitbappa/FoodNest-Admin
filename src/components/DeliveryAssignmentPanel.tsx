@@ -1,26 +1,48 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from '../api/client'
 import { deliveryAssignmentsApi, riderArrivalSettingsApi } from '../api/deliveryApi'
-import type { ArrivalEligibility, DeliveryAssignment, EligibleRiders, RiderArrivalSettings, RiderProfile } from '../types/delivery'
+import type { ArrivalEligibility, DeliveryAssignment, EligibleRiders, RiderArrivalSettings } from '../types/delivery'
 import { Feedback } from './Feedback'
 import { labelEnum } from '../utils/format'
 
 const dateTime = (value: string | null) => value ? new Date(value).toLocaleString() : '—'
 
 export function DeliveryAssignmentPanel({ orderId, eligible }: { orderId: number; eligible: boolean }) {
-  const [assignment, setAssignment] = useState<DeliveryAssignment | null>(null); const [eligibility, setEligibility] = useState<EligibleRiders | null>(null); const [riders, setRiders] = useState<RiderProfile[]>([]); const [riderId, setRiderId] = useState(0)
+  const [assignment, setAssignment] = useState<DeliveryAssignment | null>(null); const [eligibility, setEligibility] = useState<EligibleRiders | null>(null); const [riderId, setRiderId] = useState(0)
   const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [reason, setReason] = useState('')
-  const load = useCallback(async () => {
-    setLoading(true); setError(''); setEligibility(null); setRiders([]); setRiderId(0)
-    try { const value = await deliveryAssignmentsApi.current(orderId); setAssignment(value) }
+  const load = useCallback(async (selectSingle = true) => {
+    setLoading(true); setError(''); setEligibility(null); setRiderId(0)
+    let currentRiderId: number | undefined
+    try { const value = await deliveryAssignmentsApi.current(orderId); setAssignment(value); currentRiderId = value.active ? value.riderId : undefined }
     catch (failure) { if (failure instanceof ApiError && failure.status === 404) { setAssignment(null) } else setError(failure instanceof Error ? failure.message : 'Delivery assignment could not be loaded') }
-    try { const value = await deliveryAssignmentsApi.eligibleRiders(orderId); setEligibility(value); setRiders(value.riders); setRiderId(value.riders.length === 1 ? value.riders[0].id : 0) }
-    catch (failure) { setEligibility(null); setRiders([]); setRiderId(0); setError(failure instanceof Error ? failure.message : 'Available Riders could not be loaded') }
+    try {
+      const value = await deliveryAssignmentsApi.eligibleRiders(orderId)
+      const options = value.riders.filter(rider => rider.deliveryProviderId === value.deliveryProviderId && rider.id !== currentRiderId)
+      setEligibility({ ...value, riders: options })
+      if (selectSingle && options.length === 1) setRiderId(options[0].id)
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Available Riders could not be loaded')
+    }
     finally { setLoading(false) }
   }, [orderId])
   useEffect(() => { void load() }, [load])
-  const assign = async () => { if (!riderId || busy) return; setBusy(true); setError(''); try { const value = assignment?.active ? await deliveryAssignmentsApi.reassign(orderId, riderId, assignment.version, reason.trim() || undefined) : await deliveryAssignmentsApi.assign(orderId, riderId); setAssignment(value); setReason(''); await load() } catch (failure) { setError(`${failure instanceof Error ? failure.message : 'Assignment failed'}. Current state was refreshed.`); await load() } finally { setBusy(false) } }
-  const cancel = async () => { if (!assignment?.active || !reason.trim() || busy || !window.confirm(`Cancel the Rider assignment for ${assignment.orderNumber}?`)) return; setBusy(true); setError(''); try { await deliveryAssignmentsApi.cancel(orderId, assignment.version, reason.trim()); setReason(''); await load() } catch (failure) { setError(`${failure instanceof Error ? failure.message : 'Assignment cancellation failed'}. Current state was refreshed.`); await load() } finally { setBusy(false) } }
+  const riders = (eligibility?.riders ?? []).filter(rider => !assignment?.active || rider.id !== assignment.riderId)
+  const selectedRider = riders.find(rider => rider.id === riderId)
+  const assign = async () => {
+    if (!selectedRider || busy) return
+    setBusy(true); setError('')
+    try {
+      const value = assignment?.active
+        ? await deliveryAssignmentsApi.reassign(orderId, selectedRider.id, assignment.version, reason.trim() || undefined)
+        : await deliveryAssignmentsApi.assign(orderId, selectedRider.id)
+      setAssignment(value); setReason('')
+      await load()
+    } catch (failure) {
+      await load(false)
+      setError(failure instanceof Error ? failure.message : 'Assignment failed')
+    } finally { setBusy(false) }
+  }
+  const cancel = async () => { if (!assignment?.active || !reason.trim() || busy || !window.confirm(`Cancel the Rider assignment for ${assignment.orderNumber}?`)) return; setBusy(true); setError(''); try { await deliveryAssignmentsApi.cancel(orderId, assignment.version, reason.trim()); setReason(''); await load() } catch (failure) { await load(false); setError(failure instanceof Error ? failure.message : 'Assignment cancellation failed') } finally { setBusy(false) } }
   if (loading) return <section className="section-card"><h3>Rider delivery</h3><p>Loading assignment…</p></section>
   return <section className="section-card" aria-label="Rider delivery assignment"><div className="section-heading"><div><h3>Rider delivery</h3><p>Only Admin operations can assign or reassign delivery partners.</p></div><button className="secondary" onClick={() => void load()}>Refresh</button></div>
     {error && <Feedback kind="error" message={error} />}
@@ -30,8 +52,8 @@ export function DeliveryAssignmentPanel({ orderId, eligible }: { orderId: number
     {!assignment && !eligible && <p>Assignment becomes available when the Store marks this confirmed order Ready for Pickup.</p>}
     {eligibility && <dl><dt>Delivery owner</dt><dd>{labelEnum(eligibility.deliveryOwner)}</dd><dt>Provider</dt><dd>{eligibility.deliveryProviderName}</dd></dl>}
     {(eligible || assignment?.active) && eligibility && <div className="operator-actions"><h4>Available Riders</h4>
-      {riders.length > 0 ? <><label htmlFor={`rider-${orderId}`}>{assignment?.active ? 'Replacement Rider' : 'Available Rider'}</label><select id={`rider-${orderId}`} value={riderId || ''} onChange={(event) => setRiderId(Number(event.target.value))}><option value="">Choose a Rider</option>{riders.filter((rider) => rider.id !== assignment?.riderId).map((rider) => <option key={rider.id} value={rider.id}>{rider.displayName}</option>)}</select>
-        <button disabled={busy || !riderId} onClick={() => void assign()}>{busy ? 'Updating…' : assignment?.active ? 'Reassign Rider' : 'Assign Rider'}</button></> : <div><p className="empty">No eligible Riders for {eligibility.deliveryProviderName}.</p><small>No eligible Riders are currently linked to this delivery provider.</small></div>}
+      {riders.length > 0 ? <><label htmlFor={`rider-${orderId}`}>{assignment?.active ? 'Replacement Rider' : 'Available Rider'}</label><select id={`rider-${orderId}`} value={riderId || ''} onChange={(event) => setRiderId(Number(event.target.value))}><option value="">Choose a Rider</option>{riders.map((rider) => <option key={rider.id} value={rider.id}>{rider.displayName}</option>)}</select>
+        <button disabled={busy || !selectedRider} onClick={() => void assign()}>{busy ? 'Updating…' : assignment?.active ? 'Reassign Rider' : 'Assign Rider'}</button></> : <div><p className="empty">No eligible Riders for {eligibility.deliveryProviderName}.</p><small>No eligible Riders are currently linked to this delivery provider.</small></div>}
       {assignment?.active && <><textarea aria-label="Assignment reason" maxLength={500} placeholder="Reason for reassignment or cancellation" value={reason} onChange={(event) => setReason(event.target.value)} /><button className="danger" disabled={busy || !reason.trim()} onClick={() => void cancel()}>Cancel assignment</button></>}
     </div>}
   </section>

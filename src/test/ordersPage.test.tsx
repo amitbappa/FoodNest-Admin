@@ -84,7 +84,7 @@ describe('Platform Admin Orders', () => {
     mocks.detail.mockResolvedValueOnce({ ...detail, fulfillmentStatus: 'READY_FOR_PICKUP', fulfillmentBlockReason: paymentBlock })
     mocks.detail.mockResolvedValue({ ...detail, status: 'CONFIRMED', paymentStatus: 'SUCCESS', fulfillmentStatus: 'READY_FOR_PICKUP', fulfillmentBlockReason: null })
     deliveryMocks.eligible.mockResolvedValue({ orderId: 7, deliveryOwner: 'PLATFORM', deliveryProviderId: 1,
-      deliveryProviderName: 'Bazaarilla', deliveryProviderType: 'PLATFORM', riders: [{ id: 4, displayName: 'Rider Four' }] })
+      deliveryProviderName: 'Bazaarilla', deliveryProviderType: 'PLATFORM', riders: [{ id: 4, displayName: 'Rider Four', deliveryProviderId: 1 }] })
     render(<MemoryRouter><OrdersPage /></MemoryRouter>)
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'View' }))
