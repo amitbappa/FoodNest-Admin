@@ -46,6 +46,7 @@ import { SettlementsPage } from './pages/SettlementsPage'
 import { DeliveryPartnersPage } from './pages/DeliveryPartnersPage'
 import { DeliverySettlementsPage } from './pages/DeliverySettlementsPage'
 import { PlatformRevenuePage } from './pages/PlatformRevenuePage'
+import { PaymentReconciliationPage } from './pages/PaymentReconciliationPage'
 import { StoreOperatorSettlementsPage } from './pages/StoreOperatorSettlementsPage'
 import { SupportIssuesPage } from './pages/SupportIssuesPage'
 import { StoreOperatorIssuesPage } from './pages/StoreOperatorIssuesPage'
@@ -74,6 +75,7 @@ export function App() {
       <Route path="rider-settlements" element={<DeliverySettlementsPage recipientType="RIDER" title="Rider Settlements" />} />
       <Route path="provider-settlements" element={<DeliverySettlementsPage recipientType="DELIVERY_PROVIDER" title="Delivery Provider Settlements" />} />
       <Route path="platform-revenue" element={<PlatformRevenuePage />} />
+      <Route path="payment-reconciliation" element={<PaymentReconciliationPage />} />
       <Route path="support" element={<SupportIssuesPage />} />
       <Route path="catalog-audit" element={<CatalogAuditPage />} />
     </Route></Route>
