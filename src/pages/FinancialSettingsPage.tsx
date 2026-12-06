@@ -1,3 +1,4 @@
+import { CodSettings } from '../components/CodSettings'
 import { useCallback, useEffect, useState } from 'react'
 import { financialApi } from '../api/financialApi'
 import { Feedback } from '../components/Feedback'
@@ -60,5 +61,6 @@ export function FinancialSettingsPage() {
       <p className="optional">Tax and percentage fees use the discounted merchandise subtotal. This is a generic application receipt, not a statutory GST invoice.</p>
       <div className="form-actions"><button disabled={saving}>{saving ? 'Saving…' : 'Save Financial Settings'}</button></div>
     </form>
+    <CodSettings />
   </>
 }

@@ -1,3 +1,4 @@
+import { CodSettings } from '../components/CodSettings'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { storeMembershipsApi, storesApi } from '../api/catalogApi'
@@ -68,6 +69,7 @@ export function StoreDetailPage() {
   const changed = (nextMessage: string) => { setMessage(nextMessage); setError(''); setAdding(false); load() }
   return <><div className="page-heading"><div><Link to="/stores">← Stores</Link><h1>{store?.name ?? 'Store details'}</h1><p>{store ? `${store.code} · ${labelEnum(store.type)} · ${store.currency ?? 'INR'}` : 'Manage Store membership.'}</p></div><div className="actions">{store&&<Link className="button-link" to={`/stores/${storeId}/availability`}>Business Hours</Link>}<button onClick={() => setAdding(true)} disabled={loading || !store}>Add Member</button></div></div>
     {message && <Feedback message={message} />}{error && <Feedback message={error} kind="error" />}
+    {store && <CodSettings key={storeId} storeId={storeId} />}
     <section className="section-card"><div className="section-heading"><div><h2>Store Members</h2><p>Membership changes take effect immediately for existing Store Operator sessions.</p></div></div>
       {loading ? <p>Loading Store members…</p> : members.length ? <div className="table-wrap"><table><thead><tr><th>User ID</th><th>User</th><th>Role</th><th>Created</th><th>Actions</th></tr></thead><tbody>{members.map((member) => <MemberRow key={member.id} storeId={storeId} member={member} onChanged={changed} onError={setError} />)}</tbody></table></div> : <div className="empty">No active Store members.</div>}
     </section>{adding && <AddMemberModal storeId={storeId} onClose={() => setAdding(false)} onSaved={() => changed('Store member added.')} />}
