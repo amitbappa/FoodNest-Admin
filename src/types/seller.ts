@@ -13,6 +13,7 @@ export interface SellerApplicationHistory {
 }
 
 export interface SellerApplication {
+  commercialBusinessId?: number | null
   id: number
   applicantId: number
   applicantName: string
@@ -55,6 +56,7 @@ export interface SellerApplicationDraft {
   country: string
   description: string | null
   requestedCurrency: 'INR'
+  commercialBusinessId?: number | null
   expectedVersion?: number
 }
 

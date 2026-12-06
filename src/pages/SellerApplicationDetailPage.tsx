@@ -1,3 +1,4 @@
+import { CompliancePanel } from '../components/CompliancePanel'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { adminSellerApplicationsApi } from '../api/sellerApplicationsApi'
@@ -22,6 +23,7 @@ export function SellerApplicationDetailPage() {
     {application.status === 'SUBMITTED' && <section className="section-card"><h2>Review</h2><button disabled={busy} onClick={() => void act('review')}>{busy ? 'Updating…' : 'Start review'}</button></section>}
     {application.status === 'UNDER_REVIEW' && <section className="section-card"><h2>Final decision</h2><p>Approval atomically creates a temporarily unavailable Store and active Store Manager membership.</p><div className="field"><label htmlFor="rejection-reason">Rejection reason</label><textarea id="rejection-reason" maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></div><div className="form-actions"><button disabled={busy} onClick={() => void act('approve')}>Approve</button><button className="danger" disabled={busy || !reason.trim()} onClick={() => void act('reject')}>Reject</button></div></section>}
     {application.status === 'APPROVED' && <section className="section-card"><h2>Created Store</h2><p><Link to={`/stores/${application.createdStoreId}`}>{application.createdStoreCode}</Link> · {labelEnum(application.createdStoreStatus ?? '')}</p><p>The applicant is now an active Store Manager. Existing membership controls remain authoritative.</p></section>}
+    {application.commercialBusinessId && <CompliancePanel type="BUSINESS" id={application.commercialBusinessId} title="Applicant legal business"/>}
     <section className="section-card"><h2>Audit history</h2><ol className="timeline">{application.history.map((item) => <li key={item.id}><strong>{labelEnum(item.toStatus)}</strong><span>{item.actorType === 'ADMIN' ? 'Admin' : 'Applicant'} · {dateTime(item.createdAt)}</span>{item.reason && <p>{item.reason}</p>}</li>)}</ol></section>
   </>
 }
