@@ -4,6 +4,6 @@ export interface PlatformFinancialReport {
  payments: {currency:string;method:string;status:string;orderStatus:string;count:number;recordedAmount:number;recordedRefundAmount:number}[];
  sellerLedger: LedgerBucket[]; deliveryLedger: LedgerBucket[];
  refunds: {currency:string;status:string;provider:string;count:number;customerTotal:number;sellerDebit:number;platformAttribution:number;deliveryComponent:number;platformPromotionReversal:number}[];
- exceptions: {reason:string;count:number}[]; warnings:string[];
+ exceptions: {reason:string;count:number}[]; warnings:string[]; controls?: {currency:string;component:string;status:string;amount:number}[];
 }
 interface LedgerBucket {currency:string;recipient:string;component:string;status:string;count:number;gross:number|null;fee:number|null;signedAmount:number;net:number|null}

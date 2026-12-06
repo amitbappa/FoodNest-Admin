@@ -28,6 +28,9 @@ export function PlatformRevenuePage(){
    <h2>Support refund allocations</h2>
    <p>Only SUCCEEDED records represent completed allocations. Delivery responsibility is detail of the same refund, not an extra obligation. Payment refund fields overlap this history; do not add them.</p>
    {value.refunds.map(r=><p key={[r.currency,r.provider,r.status].join('|')}>{r.currency} · {r.provider} {r.status}: customer {statementMoney(r.customerTotal,r.currency)}; seller debit {statementMoney(r.sellerDebit,r.currency)}; platform attribution {statementMoney(r.platformAttribution,r.currency)}; included delivery component {statementMoney(r.deliveryComponent,r.currency)} ; recorded platform promotion reversal {statementMoney(r.platformPromotionReversal,r.currency)} (detail, not an additional customer refund) ({r.count} records).</p>)}
+   <h2>Compensation, payout evidence and custody records</h2>
+   <p>These are separately grouped records, not amounts to add to revenue. Manual payout evidence is not bank settlement. A subsidy is one order component, not the order’s complete loss.</p>
+   {value.controls?.map(c=><p key={[c.currency,c.component,c.status].join('|')}>{c.currency} · {c.component.replaceAll('_',' ')} · {c.status}: {statementMoney(c.amount,c.currency)}</p>)}
    <h2>Reconciliation exceptions</h2>
    {value.exceptions.length?value.exceptions.map(e=><p role="alert" key={e.reason}>{e.reason.replaceAll('_',' ')}: {e.count}</p>):<p>No exceptions detected by these checks. This is not bank reconciliation.</p>}
    {value.warnings.map(w=><p key={w}><small>{w}</small></p>)}
