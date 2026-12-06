@@ -36,7 +36,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   if (mutating) await ensureCsrf()
 
   const headers = new Headers(init.headers)
-  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   if (mutating && csrfToken) headers.set(csrfHeader, csrfToken)
 
   const response = await fetch(path, { ...init, headers, credentials: 'include' })
@@ -58,7 +58,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
 /** Bearer requests are used by the Store Operator client, not the Admin cookie session. */
 export async function bearerApiRequest<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
-  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   headers.set('Authorization', `Bearer ${token}`)
   const response = await fetch(path, { ...init, headers, credentials: 'omit' })
   if (!response.ok) {

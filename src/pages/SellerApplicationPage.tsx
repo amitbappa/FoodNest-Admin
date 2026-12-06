@@ -1,3 +1,4 @@
+import { SellerBusinessIntake } from '../components/CompliancePanel'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -12,17 +13,18 @@ const formOf = (application: SellerApplication): SellerApplicationDraft => ({
   proposedStoreName: application.proposedStoreName ?? '', proposedStoreType: application.proposedStoreType ?? 'RESTAURANT',
   businessEmail: application.businessEmail ?? '', businessPhone: application.businessPhone ?? '', addressLine1: application.addressLine1 ?? '',
   addressLine2: application.addressLine2, city: application.city ?? '', state: application.state ?? '', postalCode: application.postalCode ?? '',
-  country: application.country ?? 'India', description: application.description, requestedCurrency: 'INR', expectedVersion: application.version,
+  country: application.country ?? 'India', description: application.description, requestedCurrency: 'INR', expectedVersion: application.version, commercialBusinessId: application.commercialBusinessId,
 })
 
 export function SellerApplicationPage() {
   const { token } = useSellerAuth(); const bearer = token ?? ''
   const [application, setApplication] = useState<SellerApplication | null>(null); const [form, setForm] = useState<SellerApplicationDraft>(empty)
+  const [businessId,setBusinessId]=useState<number|null>(null)
   const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [message, setMessage] = useState('')
   const load = useCallback(() => { setLoading(true); setError(''); void sellerApplicationsApi.mine(bearer).then((page) => { const latest = page.content[0] ?? null; setApplication(latest); setForm(latest && ['DRAFT', 'REJECTED', 'WITHDRAWN'].includes(latest.status) ? formOf(latest) : empty) }).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Application could not be loaded')).finally(() => setLoading(false)) }, [bearer])
   useEffect(load, [load])
   const save = async (event: FormEvent) => { event.preventDefault(); setBusy(true); setError(''); setMessage(''); try {
-    const result = application?.status === 'DRAFT' ? await sellerApplicationsApi.update(bearer, application.id, { ...form, expectedVersion: application.version }) : await sellerApplicationsApi.create(bearer, form)
+    const result = application?.status === 'DRAFT' ? await sellerApplicationsApi.update(bearer, application.id, { ...form, expectedVersion: application.version }) : await sellerApplicationsApi.create(bearer, { ...form, commercialBusinessId: businessId })
     setApplication(result); setForm(formOf(result)); setMessage('Draft saved.')
   } catch (failure) { setError(failure instanceof Error ? failure.message : 'Draft could not be saved') } finally { setBusy(false) } }
   const act = async (action: 'submit' | 'withdraw') => { if (!application || busy) return; setBusy(true); setError(''); setMessage(''); try {
@@ -30,12 +32,13 @@ export function SellerApplicationPage() {
     setApplication(result); setMessage(action === 'submit' ? 'Application submitted for review.' : 'Application withdrawn.')
   } catch (failure) { setError(failure instanceof Error ? failure.message : 'Application could not be updated') } finally { setBusy(false) } }
   if (loading) return <p>Loading seller application…</p>
-  const editable = !application || application.status === 'DRAFT' || application.status === 'REJECTED' || application.status === 'WITHDRAWN'
+  const editable = !!businessId&&application?.status==='APPROVED' || !application || application.status === 'DRAFT' || application.status === 'REJECTED' || application.status === 'WITHDRAWN'
   const reapply = application?.status === 'REJECTED' || application?.status === 'WITHDRAWN'
   return <><div className="page-heading"><div><h1>Seller application</h1><p>Apply with your existing FoodNest identity. Store access is granted only after Admin approval.</p></div></div>
+    {token && <SellerBusinessIntake token={token} choose={setBusinessId}/>}
     {error && <Feedback kind="error" message={error} />}{message && <Feedback message={message} />}
     {application && application.status !== 'DRAFT' && <section className="section-card"><h2>{labelEnum(application.status)}</h2>
-      <p>{application.status === 'SUBMITTED' ? 'Submitted — awaiting review.' : application.status === 'UNDER_REVIEW' ? 'An administrator is reviewing your application.' : application.status === 'APPROVED' ? 'Approved. Your Store starts temporarily unavailable until you finish setup.' : application.status === 'REJECTED' ? 'The application was not approved.' : 'This application was withdrawn.'}</p>
+      <p>{application.status === 'SUBMITTED' ? 'Submitted — awaiting review.' : application.status === 'UNDER_REVIEW' ? 'An administrator is reviewing your application.' : application.status === 'APPROVED' ? 'Approved for onboarding. New sales need separate commercial approval, even after opening the store.' : application.status === 'REJECTED' ? 'The application was not approved.' : 'This application was withdrawn.'}</p>
       {application.rejectionReason && <Feedback kind="error" message={`Reason: ${application.rejectionReason}`} />}
       {application.status === 'APPROVED' && <Link className="button-link" to="/store-operator/login">Open Store Operator portal</Link>}
       {(application.status === 'SUBMITTED' || application.status === 'UNDER_REVIEW') && <button className="danger-link" disabled={busy} onClick={() => void act('withdraw')}>Withdraw application</button>}

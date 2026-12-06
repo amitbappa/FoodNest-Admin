@@ -1,3 +1,4 @@
+import { CompliancePanel, SyntheticAgreementSetup } from '../components/CompliancePanel'
 import { CodSettings } from '../components/CodSettings'
 import { useCallback, useEffect, useState } from 'react'
 import { financialApi } from '../api/financialApi'
@@ -61,6 +62,8 @@ export function FinancialSettingsPage() {
       <p className="optional">Tax and percentage fees use the discounted merchandise subtotal. This is a generic application receipt, not a statutory GST invoice.</p>
       <div className="form-actions"><button disabled={saving}>{saving ? 'Saving…' : 'Save Financial Settings'}</button></div>
     </form>
+    <CompliancePanel type="PLATFORM" id={1} title="Platform legal business profile"/>
+    <SyntheticAgreementSetup/>
     <CodSettings />
   </>
 }

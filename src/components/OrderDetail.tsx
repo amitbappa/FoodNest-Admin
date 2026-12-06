@@ -1,3 +1,4 @@
+import { OrderComplianceIncident } from "./OrderComplianceIncident"
 import { useState } from 'react'
 import { ordersApi } from '../api/ordersApi'
 import type { AdminOrderDetail as OrderDetailType } from '../types/orders'
@@ -35,6 +36,7 @@ export function OrderDetail({ order, settlement, onClose, onChanged, onRefresh }
   }
   const address = order.shippingAddress
   return <Modal title={`Order ${order.orderNumber}`} onClose={onClose}>
+    <OrderComplianceIncident key={order.id} orderId={order.id} />
     {error && <Feedback message={error} kind="error" />}
     {canCancel && order.fulfillmentBlockReason && <p role="status">{order.fulfillmentBlockReason}</p>}
     <div className="order-actions" aria-label="Order actions">
