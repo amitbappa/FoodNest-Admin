@@ -53,12 +53,12 @@ export function DeliveryPayoutControls({type}:{type:Payee}) {
       if (!b.evidence_sha256 || !window.confirm('Independently verify this evidence and recorded external outcome? This does not contact a bank.')) return
       void run(()=>api.act(b.id,action,{...common,evidenceSha256:b.evidence_sha256}),b.id)
     } else {
-      const outcome=ask('External outcome (SUCCESS, NOT_SUBMITTED, RETURNED, or UNKNOWN)')
-      if (!outcome || !['SUCCESS','NOT_SUBMITTED','RETURNED','UNKNOWN'].includes(outcome)) return
+      const outcome=ask('External outcome (SUCCESS, NOT_SUBMITTED, FAILURE, RETURNED, or UNKNOWN)')
+      if (!outcome || !['SUCCESS','NOT_SUBMITTED','FAILURE','RETURNED','UNKNOWN'].includes(outcome)) return
       const externalReference=ask('External transfer reference (leave blank if no reference exists)')
       const evidenceReference=ask('Protected evidence case reference')
       const evidenceSha256=evidenceReference&&ask('Evidence SHA-256 (64 lowercase hexadecimal characters)')
-      const observed=evidenceSha256&&ask('Observed INR amount (0 if not submitted)')
+      const observed=evidenceSha256&&ask('Observed INR amount (0 if no funds transferred)')
       const beneficiaryReference=observed&&ask('Observed beneficiary reference')
       const bankNamespace=beneficiaryReference&&ask('Observed bank or payment rail namespace')
       const amount=Number(observed)
@@ -72,7 +72,7 @@ export function DeliveryPayoutControls({type}:{type:Payee}) {
   return <section className="section-card">
     <h2>Manual payout evidence and review</h2>
     <p>Reserve existing eligible payables, approve the frozen principal, record protected external evidence, and review it independently. This does not execute a transfer or confirm bank settlement.</p>
-    <p>Historical or unsupported payables stay in recorded totals for review. Failed and uncertain batches keep their original reservations.</p>
+    <p>Historical or unsupported payables stay in recorded totals for review. Uncertain transfers and unresolved financial exceptions stay reserved. Only reviewed definitive outcomes can be considered for release.</p>
     {error&&<Feedback kind="error" message={error}/>}
     <h3>Eligible unreserved payables</h3>
     {sources.length===0?<p>No eligible source rows.</p>:<ul>{sources.map(s=><li key={s.id}><label>
@@ -88,7 +88,10 @@ export function DeliveryPayoutControls({type}:{type:Payee}) {
     {detail&&<section>
       <h3>Payout #{detail.id} · {detail.status}</h3>
       <dl>
-        <dt>Frozen principal</dt><dd>{money(detail.amount,detail.currency)}</dd>
+        <dt>Beneficiary</dt><dd>#{detail.recipient_id} · {detail.beneficiary_reference}</dd>
+        <dt>Reserved principal</dt><dd>{money(detail.recovered_at||detail.status==='PAID'?0:detail.amount,detail.currency)}</dd>
+        <dt>Recoverable amount</dt><dd>{money(detail.recoverable_amount??0,detail.currency)}</dd>
+        <dt>Original frozen principal</dt><dd>{money(detail.amount,detail.currency)}</dd>
         <dt>Funding authorization</dt><dd>{detail.funding_reference}</dd>
         <dt>Recorded transfer</dt><dd>{detail.external_reference??'Not recorded'}</dd>
         <dt>External outcome</dt><dd>{detail.outcome??'Not recorded'}</dd>
@@ -99,7 +102,16 @@ export function DeliveryPayoutControls({type}:{type:Payee}) {
       {detail.status==='PENDING'&&<button disabled={busy} onClick={()=>transition(detail,'approve')}>Approve payout</button>}
       {['APPROVED','PROCESSING'].includes(detail.status)&&<button disabled={busy} onClick={()=>transition(detail,'evidence')}>Record transfer evidence</button>}
       {detail.status==='PROCESSING'&&<button disabled={busy||detail.outcome==='UNKNOWN'} onClick={()=>transition(detail,'review')}>Independently review evidence</button>}
-      <h4>Allocated orders</h4><ul>{detail.allocations?.map(x=><li key={x.settlement_id}>Order #{x.order_id} · {money(x.amount,detail.currency)}</li>)}</ul>
+      {detail.recovered_at&&<p>Reservation released {dateTime(detail.recovered_at)}. The failed payout remains in history.</p>}
+      {!!detail.prior_recovered_payouts?.length&&<p>Replaces released allocations from payout {detail.prior_recovered_payouts.map(id=>`#${id}`).join(', ')}.</p>}
+      {!detail.recovery_eligible&&detail.recovery_blocker&&!detail.recovered_at&&detail.status!=='PAID'&&<p>{detail.recovery_blocker}</p>}
+      {detail.recovery_eligible&&detail.recovery_authorized===false&&<p>An independent Admin must authorize reservation recovery.</p>}
+      {detail.recovery_eligible&&detail.recovery_authorized===true&&detail.evidence_sha256&&<button disabled={busy} onClick={()=>{
+        const reason=ask('Mandatory recovery audit reason')
+        if (!reason || !window.confirm(`Release ${money(detail.amount,detail.currency)} for beneficiary ${detail.beneficiary_reference} using reviewed evidence? This does not send another transfer.`)) return
+        void run(()=>api.recover(detail,reason),detail.id)
+      }}>Release verified reservation</button>}
+      <h4>Allocated orders</h4><ul>{detail.allocations?.map(x=><li key={x.settlement_id}>Order #{x.order_id} · {money(x.amount,detail.currency)}{x.released_at&&" · Released"}</li>)}</ul>
       <h4>Audit history</h4><ul>{detail.history?.map(h=><li key={h.version}>{dateTime(h.occurred_at)} · {h.action} · Admin #{h.actor_id} · {h.reason}</li>)}</ul>
     </section>}
   </section>
