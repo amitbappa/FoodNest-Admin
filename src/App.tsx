@@ -1,3 +1,4 @@
+import {BillingDocumentsPage} from './pages/BillingDocumentsPage'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthContext'
 import { AdminLayout } from './layout/AdminLayout'
@@ -75,6 +76,7 @@ export function App() {
       <Route path="rider-settlements" element={<DeliverySettlementsPage recipientType="RIDER" title="Rider Settlements" />} />
       <Route path="provider-settlements" element={<DeliverySettlementsPage recipientType="DELIVERY_PROVIDER" title="Delivery Provider Settlements" />} />
       <Route path="platform-revenue" element={<PlatformRevenuePage />} />
+      <Route path="billing-documents" element={<BillingDocumentsPage />} />
       <Route path="payment-reconciliation" element={<PaymentReconciliationPage />} />
       <Route path="support" element={<SupportIssuesPage />} />
       <Route path="catalog-audit" element={<CatalogAuditPage />} />

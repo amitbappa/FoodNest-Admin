@@ -1,3 +1,4 @@
+import {OrderBilling} from './OrderBilling'
 import { OriginalSupplyOrder } from './OriginalSupplyOrder'
 import { OrderComplianceIncident } from "./OrderComplianceIncident"
 import { useState } from 'react'
@@ -38,6 +39,7 @@ export function OrderDetail({ order, settlement, onClose, onChanged, onRefresh }
   const address = order.shippingAddress
   return <Modal title={`Order ${order.orderNumber}`} onClose={onClose}>
     <OrderComplianceIncident key={order.id} orderId={order.id} />
+    <OrderBilling key={order.id} orderId={order.id} showReview/>
     {error && <Feedback message={error} kind="error" />}
     {canCancel && order.fulfillmentBlockReason && <p role="status">{order.fulfillmentBlockReason}</p>}
     <div className="order-actions" aria-label="Order actions">
