@@ -46,8 +46,8 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   if (!response.ok) {
     let message = 'Request failed'
     try {
-      const body = await response.json() as { message?: string }
-      if (body.message) message = body.message
+      const body = await response.json() as { message?: string; detail?: string }
+      if (body.detail || body.message) message = body.detail || body.message || message
     } catch { /* response has no JSON error body */ }
     throw new ApiError(response.status, message)
   }
@@ -64,8 +64,8 @@ export async function bearerApiRequest<T>(path: string, token: string, init: Req
   if (!response.ok) {
     let message = 'Request failed'
     try {
-      const body = await response.json() as { message?: string }
-      if (body.message) message = body.message
+      const body = await response.json() as { message?: string; detail?: string }
+      if (body.detail || body.message) message = body.detail || body.message || message
     } catch { /* response has no JSON error body */ }
     throw new ApiError(response.status, message)
   }

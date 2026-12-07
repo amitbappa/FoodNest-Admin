@@ -14,3 +14,19 @@ describe('recorded financial component reporting',()=>{
  it('does not replace a failed report with an unsafe legacy scalar',async()=>{mock.financialReport.mockRejectedValue(new Error('synthetic unavailable'));render(<PlatformRevenuePage/>);expect(await screen.findByRole('alert')).toHaveTextContent('synthetic unavailable');expect(screen.queryByText(/Quoted contribution estimate:/)).not.toBeInTheDocument()})
  it('ignores asynchronous response after page navigation',async()=>{let resolve!:(value:typeof report)=>void;mock.financialReport.mockReturnValue(new Promise(r=>{resolve=r}));const {unmount}=render(<PlatformRevenuePage/>);unmount();resolve(report);await waitFor(()=>expect(screen.queryByText(/Quoted contribution estimate:/)).not.toBeInTheDocument())})
 })
+
+it('presents the synthetic supply bucket without adding subsidy or treating tax as revenue',async()=>{
+ mock.financialReport.mockResolvedValue({...report,supplySnapshots:[{
+  currency:'INR',orderStatus:'CONFIRMED',paymentStatus:'SUCCESS',paymentMethod:'SANDBOX',deliveryOwner:'PLATFORM',orders:1,
+  customerPayable:135.70,platformFeeRevenue:10,commissionRevenue:10,deliveryRevenue:27,ecoTax:5,platformTax:5.70,sellerTax:0,providerTax:0,
+  sellerPayable:88,riderPayable:50,agencyPayable:0,deliveryCompensation:50,platformPromotion:10,subsidy:23,platformContribution:-13,
+ }]})
+ render(<PlatformRevenuePage/>)
+ const value=async(label:string)=>(await screen.findByText(label)).nextElementSibling
+ expect(await value('Customer transaction value')).toHaveTextContent('₹135.70')
+ expect(await value('Seller payable')).toHaveTextContent('₹88.00')
+ expect(await value('Rider payable')).toHaveTextContent('₹50.00')
+ expect(await value('ECO tax liability')).toHaveTextContent('₹5.00')
+ expect(await value('Platform service tax liability')).toHaveTextContent('₹5.70')
+ expect(await value('Platform contribution before other expenses')).toHaveTextContent('-₹13.00')
+})

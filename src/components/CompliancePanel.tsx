@@ -1,3 +1,4 @@
+import {CatalogTaxScopes} from './CatalogTaxScopes'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { complianceApi } from '../api/complianceApi'
@@ -17,9 +18,10 @@ const fields:Record<string,string[]>={
  INCORPORATION:['identifier','authority'], TRADE:['identifier','authority','premises'],
  PREMISES:['address','pickupAddress','state','country','latitude','longitude','activities','foodBusiness','tradeLicenceRequired'],
  BENEFICIARY:['holder','bank','lastFour','ownership'],
- CLASSIFICATION:['kind','supply','packaging','hsnSac','quantity','unit','disclosures','restricted','processing','manufacturer','ingredients','allergens','dietaryDeclaration','consumerCare'],
+ CLASSIFICATION:['kind','supply','packaging','pricingBasis','hsnSac','quantity','unit','disclosures','restricted','processing','manufacturer','ingredients','allergens','dietaryDeclaration','consumerCare'],
 }
 const choices:Record<string,string[]>={
+ pricingBasis:['INCLUSIVE','EXCLUSIVE'],
  category:['REGULAR','COMPOSITION','UNREGISTERED','UNREGISTERED_GOODS_ENROLLED','UNRESOLVED'],
  licenceType:['REGISTRATION','STATE','CENTRAL'], regulatoryStatus:['ACTIVE','SUSPENDED','CANCELLED','SURRENDERED','UNRESOLVED'],
  foodBusiness:['true','false'], tradeLicenceRequired:['true','false','unresolved'],
@@ -76,6 +78,7 @@ export function CompliancePanel({type,id,token,title='Commercial compliance'}:{t
     <summary>{title}</summary>
     {error&&<Feedback kind="error" message={error}/>}
     {data&&<>
+      {(type==='PRODUCT'||type==='VARIANT')&&<CatalogTaxScopes tax={data.catalogTax}/>}
       {(type==='STORE'||type==='PRODUCT'||type==='VARIANT')&&<><p>Decision: {data.approval.status}</p>{data.prerequisiteBlocker&&<p role="status">{data.prerequisiteBlocker}</p>}</>}
       <ul>{data.evidence.map(e=><li key={e.id}>
         <strong>{e.category}{e.jurisdiction?' · '+e.jurisdiction:''} · revision {e.revision} · {e.beneficiary_review_phase==='AWAITING_REVIEW'?'Bank information submitted · evidence received, awaiting review':

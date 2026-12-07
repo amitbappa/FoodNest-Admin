@@ -1,3 +1,4 @@
+import { SupplyTaxPolicies } from '../components/SupplyTaxPolicies'
 import { CompliancePanel, SyntheticAgreementSetup } from '../components/CompliancePanel'
 import { CodSettings } from '../components/CodSettings'
 import { useCallback, useEffect, useState } from 'react'
@@ -44,7 +45,7 @@ export function FinancialSettingsPage() {
   return <><div className="page-heading"><div><h1>Financial Settings</h1><p>Platform-controlled tax and service fee. Changes affect future checkouts only.</p></div></div>
     {message && <Feedback message={message} />}{error && <Feedback kind="error" message={error} />}
     <form className="section-card operator-form" onSubmit={(event) => void save(event)}>
-      <h2>Generic tax</h2>
+      <h2>Legacy generic tax</h2>
       <label className="checkbox"><input type="checkbox" checked={config.taxEnabled} onChange={(e) => set('taxEnabled', e.target.checked)} /> Tax enabled</label>
       <div className="form-grid"><div className="field"><label htmlFor="tax-name">Display name</label><input id="tax-name" required maxLength={80} value={config.taxName} onChange={(e) => set('taxName', e.target.value)} /></div>
       <div className="field"><label htmlFor="tax-rate">Rate (%)</label><input id="tax-rate" type="number" min="0" max="100" step="0.0001" required value={config.taxRatePercent} onChange={(e) => set('taxRatePercent', Number(e.target.value))} /></div></div>
@@ -64,6 +65,7 @@ export function FinancialSettingsPage() {
     </form>
     <CompliancePanel type="PLATFORM" id={1} title="Platform legal business profile"/>
     <SyntheticAgreementSetup/>
+    <SupplyTaxPolicies />
     <CodSettings />
   </>
 }

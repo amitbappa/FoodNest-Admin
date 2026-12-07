@@ -1,3 +1,4 @@
+import { OriginalSupplyOrder } from '../components/OriginalSupplyOrder'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, apiRequest } from '../api/client'
@@ -60,6 +61,7 @@ function message(error: unknown): string {
 }
 
 export function PaymentReconciliationPage() {
+  const [supplyOrder,setSupplyOrder]=useState<number|null>(null)
   const [status, setStatus] = useState<Status | ''>('')
   const [page, setPage] = useState(0)
   const [selected, setSelected] = useState<number | null>(null)
@@ -166,6 +168,10 @@ export function PaymentReconciliationPage() {
       </form>}
       {['SUBMITTING', 'REFUND_PENDING', 'UNCERTAIN'].includes(item.status) &&
         <button type="button" disabled={working} onClick={() => { void update('refresh') }}>Check provider evidence</button>}
+      <button type="button" onClick={()=>setSupplyOrder(v=>v===item.orderId?null:item.orderId)}>
+        {supplyOrder===item.orderId?'Hide original supply records':'View original supply records'}
+      </button>
+      {supplyOrder===item.orderId&&<OriginalSupplyOrder key={item.orderId} orderId={item.orderId} currency={item.currency}/>}
       <h3>Audit history</h3>
       <ol>{details?.history.map((entry, index) => <li key={entry.createdAt + index}>
         {new Date(entry.createdAt).toLocaleString()} · {labels[entry.status]} · {entry.detail}
