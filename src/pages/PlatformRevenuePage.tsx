@@ -2,7 +2,26 @@ import {useEffect,useState} from 'react'
 import {deliveryEconomicsApi} from '../api/deliveryEconomicsApi'
 import {Feedback} from '../components/Feedback'
 import {statementMoney} from '../utils/statementMoney'
-import type {PlatformFinancialReport} from '../types/platformFinancialReport'
+import type {PlatformFinancialReport, SupplySnapshot} from '../types/platformFinancialReport'
+
+const supplyMetrics: [keyof SupplySnapshot, string][] = [
+ ['customerPayable','Customer transaction value'],['platformFeeRevenue','Platform fee excluding tax'],
+ ['commissionRevenue','Commission excluding tax'],['deliveryRevenue','Platform delivery revenue excluding tax'],
+ ['ecoTax','ECO tax liability'],['platformTax','Platform service tax liability'],['sellerTax','Seller tax liability'],
+ ['providerTax','Delivery provider tax liability'],['sellerPayable','Seller payable'],['riderPayable','Rider payable'],
+ ['agencyPayable','Agency payable'],['deliveryCompensation','Delivery compensation'],['platformPromotion','Platform-funded promotions'],
+ ['subsidy','Platform delivery subsidy (included in economics)'],['platformContribution','Platform contribution before other expenses'],
+]
+export function SupplySnapshotReport({snapshots}:{snapshots:SupplySnapshot[]}){
+ return <section>
+  <h2>Supply-tax snapshots</h2><p>Recorded allocations are not recognized revenue. Taxes are not revenue. Do not deduct the subsidy again.</p>
+  {!snapshots.length&&<p>No supply-tax snapshots available.</p>}
+  {snapshots.map(s=><section key={[s.currency,s.orderStatus,s.paymentStatus,s.paymentMethod,s.deliveryOwner].join('|')}>
+   <h3>{s.currency} · {s.orderStatus} · {s.paymentMethod} {s.paymentStatus} · {s.deliveryOwner} ({s.orders})</h3>
+   <dl>{supplyMetrics.map(([field,label])=><div key={field}><dt>{label}</dt><dd>{typeof s[field]==='number'?statementMoney(s[field],s.currency):'Unavailable'}</dd></div>)}</dl>
+  </section>)}
+ </section>
+}
 
 export function PlatformRevenuePage(){
  const [value,setValue]=useState<PlatformFinancialReport|null>(null),[error,setError]=useState('')
@@ -12,7 +31,9 @@ export function PlatformRevenuePage(){
   {error&&<Feedback kind="error" message={error}/>}
   {!value&&!error&&<p role="status">Loading recorded financial components…</p>}
   {value&&<>
-   <h2>Quoted snapshots (includes unpaid/cancelled buckets; not revenue)</h2>
+   <SupplySnapshotReport snapshots={value.supplySnapshots??[]}/>
+   <h2>Operational snapshots (includes unpaid/cancelled buckets; not revenue)</h2>
+   <p>Legacy order tax-party splits are unavailable. Operational snapshots can overlap the supply-tax view and must not be added to it.</p>
    {!value.snapshots.length&&<p>No recorded snapshots.</p>}
    {value.snapshots.map(s=><section key={[s.currency,s.orderStatus,s.paymentStatus,s.paymentMethod,s.calculationVersion,s.deliveryOwner,s.recipient,s.paymentCollector,s.compensationResponsibility].join('|')} aria-label={`${s.currency} ${s.orderStatus} ${s.paymentStatus} snapshot`}>
     <h3>{s.currency} · {s.orderStatus} / {s.paymentMethod} {s.paymentStatus} · {s.calculationVersion} ({s.orders} orders)</h3><p>Captured {s.deliveryOwner} / recipient {s.recipient}; collector {s.paymentCollector}; compensation {s.compensationResponsibility} (contractual payer not established by these attributes).</p>

@@ -5,7 +5,14 @@ export type Evidence = {
   id: number; category: string; jurisdiction?: string; revision: number; status: string; details: Record<string,string>
   evidence_reference: string; evidence_sha256: string; reviewed_by?: number; submitted_by: number; review_reason?: string; beneficiary_review_phase?: string; review_started_at?: string; review_started_by?: number; ownership_outcome?: string; ownership_verification_method?: string
 }
+export type CatalogTax = {
+ status:string; classificationLevel?:string; classificationRevision?:number; classification?:string; classificationCode?:string; pricingBasis?:string
+ scopes?: {policy_code:string; revision:number; version:number; treatment:string; pricing_basis:string; effective_from:string;
+ effective_until?:string; superseded_from?:string; origin_code:string; destination_code:string; registration_category:string;
+ classification_conditions:string; conditions:string}[]
+}
 export type Dossier = {
+ catalogTax?: CatalogTax
   evidence: Evidence[]; approval: {status: string; version: number}; prerequisiteBlocker?: string | null
   beneficiaryReservationReview?: {id:number;store_id:number;status:string;amount:number;currency:string}[]
   businessId?: number; audit: {id:number; action:string; actor_id:number; reason:string; occurred_at:string; old_state?:string; new_state?:string}[]

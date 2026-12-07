@@ -21,7 +21,7 @@ export const adminSettlementsApi = {
 
 export const storeSettlementsApi = {
   summary: (token:string,storeId:number) => bearerApiRequest<SettlementBalance>(`/api/store-operator/stores/${storeId}/settlements/summary`,token),
-  ledger: (token:string,storeId:number) => bearerApiRequest<SettlementPage<SettlementEntry>>(`/api/store-operator/stores/${storeId}/settlements/ledger?size=100&sort=createdAt,desc`,token),
+  ledger: (token:string,storeId:number,orderId?:number) => bearerApiRequest<SettlementPage<SettlementEntry>>(`/api/store-operator/stores/${storeId}/settlements/ledger?size=100&sort=createdAt,desc${orderId?'&orderId='+orderId:''}`,token),
   payouts: (token:string,storeId:number) => bearerApiRequest<SettlementPage<PayoutBatch>>(`/api/store-operator/stores/${storeId}/settlements/payouts?size=100&sort=createdAt,desc`,token),
   order: (token:string,storeId:number,orderId:number) => bearerApiRequest<OrderSettlementBreakdown>(`/api/store-operator/stores/${storeId}/settlements/orders/${orderId}`,token),
 }
