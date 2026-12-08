@@ -30,7 +30,7 @@ export async function refreshCsrfToken(): Promise<void> {
   await ensureCsrf()
 }
 
-export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiRequest<T>(path: string, init: RequestInit = {}, expectBody = true): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase()
   const mutating = !['GET', 'HEAD', 'OPTIONS'].includes(method)
   if (mutating) await ensureCsrf()
@@ -51,7 +51,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     } catch { /* response has no JSON error body */ }
     throw new ApiError(response.status, message)
   }
-  if (response.status === 204) return undefined as T
+  if (response.status === 204 || !expectBody) return undefined as T
   return response.json() as Promise<T>
 }
 

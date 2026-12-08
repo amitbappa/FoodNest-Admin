@@ -32,6 +32,7 @@ beforeEach(() => {
   deliveryMocks.current.mockRejectedValue(new ApiError(404, 'Delivery assignment not found'))
   deliveryMocks.eligible.mockResolvedValue({ orderId: 7, deliveryOwner: 'PLATFORM', deliveryProviderId: 1,
     deliveryProviderName: 'Bazaarilla', deliveryProviderType: 'PLATFORM', riders: [] })
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => String(input).endsWith("/billing") ? Response.json([]) : Response.json({}, {status:404}))
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
 

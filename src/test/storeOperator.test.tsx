@@ -24,6 +24,7 @@ function mockOperatorFetch(readDetail: () => unknown = () => detail, transition?
       if (transition) return transition()
       return json({ orderId: 2, storeId: 1, previousStatus: 'PENDING_ACCEPTANCE', status: 'ACCEPTED', actorRole: 'STORE_MANAGER', source: 'STORE_OPERATOR', reason: null, createdAt: detail.createdAt })
     }
+    if (url.endsWith("/orders/2/billing")) return json([])
     if (url.endsWith('/orders/2/delivery')) return json({ message: 'Delivery assignment not found' }, 404)
     if (url.endsWith('/orders/2')) return json(readDetail())
     if (url.includes('/orders?')) return json({ content: [summary], number: 0, size: 20, totalElements: 1, totalPages: 1 })
@@ -66,6 +67,7 @@ describe('Store Operator frontend', () => {
       if (url.includes('/settlements/ledger?') && url.endsWith('orderId=2')) return json({content:[]})
       if (url.endsWith('/settlements/orders/2')) return json(settlement)
       if (url.endsWith('/orders/2')) return json(codDetail)
+    if (url.endsWith("/orders/2/billing")) return json([])
       if (url.endsWith('/orders/2/delivery')) return json({ message: 'Delivery assignment not found' }, 404)
       return json({}, 401)
     })
@@ -164,6 +166,7 @@ describe('Store Operator frontend', () => {
       if (url === '/api/store-operator/stores') return json([store])
       if (url.includes('/settlements/ledger?') && url.endsWith('orderId=2')) return json({content:[]})
       if (url.endsWith('/settlements/orders/2')) return json(settlement)
+    if (url.endsWith("/orders/2/billing")) return json([])
       if (url.endsWith('/orders/2/delivery')) return json({ assignmentId: 8, status: 'PICKED_UP', riderDisplayName: 'Rider Eight', assignedAt: detail.createdAt, pickedUpAt: detail.updatedAt, outForDeliveryAt: null, deliveredAt: null })
       if (url.endsWith('/orders/2')) return json({ ...detail, fulfillmentStatus: 'READY_FOR_PICKUP' })
       return json({}, 401)

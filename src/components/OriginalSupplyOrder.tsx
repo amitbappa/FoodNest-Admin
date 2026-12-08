@@ -1,3 +1,4 @@
+import {Link} from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { apiRequest, ApiError } from '../api/client'
 import { money } from '../utils/format'
@@ -110,6 +111,9 @@ export function OriginalSupplyOrder({orderId,currency}:{orderId:number;currency:
    {refunds.refunds.map(r=><section key={r.id}><p>{labels[r.status]??r.status} · {money(r.gross,r.currency)}
      {r.customerObligationOutstanding&&' · Customer obligation outstanding'}{r.conflictingEvidence&&' · Conflicting evidence requires investigation'}
      {r.fundingReason&&' · '+r.fundingReason}</p>
+     {r.status==='CONFIRMED'&&!r.conflictingEvidence
+       ? <p>Refund confirmed. Statutory credit-note eligibility requires separate review. <Link to={`/billing-documents?order=${orderId}&refund=${encodeURIComponent(r.id)}`}>Review credit-note eligibility</Link></p>
+       : <p>No statutory credit note is implied by this refund status.</p>}
      {r.status==='FUNDING_REVIEW'&&<div>
        <button type="button" disabled={busy} onClick={()=>{setReview(r.id);setReviewReason('')}}>Review synthetic funding</button>
        {review===r.id&&<>
