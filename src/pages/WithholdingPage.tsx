@@ -14,6 +14,7 @@ const views = [
 ] as const
 const label = (v: string) => v.replaceAll('_', ' ')
 const message = (e: unknown) => e instanceof Error ? e.message : 'Request failed'
+const disabledMessage = 'Statutory processing is disabled. Authorized records are read-only. An empty register does not mean a verified zero deduction.'
 const validRef = 'QA:[A-Z0-9_-]{1,64}'
 
 function RowTable({rows, action}: {rows: Row[]; action?: (r:Row)=>React.ReactNode}) {
@@ -38,6 +39,15 @@ export function WithholdingPage() {
   const [workflow,setWorkflow]=useState<Workflow>()
   const [error,setError]=useState('')
   const [sending,setSending]=useState(false)
+  const [capability,setCapability]=useState<{preparation:boolean;policyChanges:boolean}>()
+  const [capabilityError,setCapabilityError]=useState('')
+  useEffect(()=>{
+    const abort=new AbortController()
+    apiRequest<{preparation:boolean;policyChanges:boolean}>(root+'/capabilities',{signal:abort.signal})
+      .then(value=>{if(!abort.signal.aborted)setCapability(value)})
+      .catch((e:unknown)=>{if(!abort.signal.aborted)setCapabilityError(message(e))})
+    return ()=>abort.abort()
+  },[])
   const key = view+filter+revision
   useEffect(()=>{
     const abort=new AbortController()
@@ -66,6 +76,7 @@ export function WithholdingPage() {
     setFilter('?'+query.toString())
   }
   const action=(row:Row)=>{
+    if(!capability?.preparation || (view==='policies' && !capability.policyChanges))return null
     if(view==='policies'&&row.status==='DRAFT')return <>
       <button onClick={()=>selectAction('Approve policy','/policies/'+row.id+'/review',{approve:true},true)}>Approve</button>
       <button onClick={()=>selectAction('Reject policy','/policies/'+row.id+'/review',{approve:false},true)}>Reject</button>
@@ -89,6 +100,8 @@ export function WithholdingPage() {
   return <><h1>Statutory Withholding</h1>
     <p>INTERNAL PREPARATION ONLY — NOT A GOVERNMENT FILING</p>
     <p>Supported synthetic scope only. An unresolved decision is not a verified zero. No government filing, remittance or commercial activation is available.</p>
+    {capabilityError&&<Feedback kind="error" message={capabilityError}/>}
+    {capability&&!capability.preparation&&<p role="status">{disabledMessage}</p>}
     <label>Register <select value={view} onChange={e=>{setView(e.target.value as typeof view);setFilter('');setWorkflow(undefined);setError('')}}>
       {views.map(([value,title])=><option key={value} value={value}>{title}</option>)}
     </select></label>
@@ -98,7 +111,7 @@ export function WithholdingPage() {
       {view==='decisions'&&<label>Decision <select name="result"><option value="">All</option><option>UNRESOLVED</option><option>NOT_APPLICABLE</option><option>VERIFIED_ZERO</option><option>DEDUCTION_CALCULATED</option></select></label>}
       <button>Filter</button>
     </form>}
-    {view==='policies'&&<details><summary>Draft a synthetic policy</summary><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send('/policies',{
+    {capability?.policyChanges&&view==='policies'&&<details><summary>Draft a synthetic policy</summary><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send('/policies',{
       category:field(f,'category'),lane:field(f,'lane'),kind:field(f,'kind'),law:field(f,'law'),from:field(f,'from'),until:field(f,'until')||null,
       rate:id(f,'rate'),stateRate:id(f,'stateRate'),threshold:id(f,'threshold'),ref:field(f,'ref'),
     })}}>
@@ -112,7 +125,7 @@ export function WithholdingPage() {
       <label>Threshold <input name="threshold" type="number" min="0" step=".01" required/></label>
       {refs}<button disabled={sending}>Save draft</button>
     </form></details>}
-    {view==='corrections'&&<details><summary>Record supported line-specific return candidate</summary><form onSubmit={e=>{
+    {capability?.preparation&&view==='corrections'&&<details><summary>Record supported line-specific return candidate</summary><form onSubmit={e=>{
       e.preventDefault();const f=new FormData(e.currentTarget);void send('/corrections',{
         decision:id(f,'decision'),item:id(f,'item'),refund:field(f,'refund'),disposition:'RETURNED',returned:field(f,'returned'),ref:field(f,'ref'),
       })
@@ -123,14 +136,14 @@ export function WithholdingPage() {
       <label>Attested return date <input name="returned" type="date" required/></label>
       {refs}<button disabled={sending}>Record candidate</button>
     </form></details>}
-    {view==='periods'&&<details><summary>Open reporting period</summary><form onSubmit={e=>{
+    {capability?.preparation&&view==='periods'&&<details><summary>Open reporting period</summary><form onSubmit={e=>{
       e.preventDefault();const f=new FormData(e.currentTarget);void send('/periods',{kind:field(f,'kind'),deductor:id(f,'deductor'),start:field(f,'start')})
     }}>
       <label>Period type <select name="kind"><option>GST_MONTH</option><option>INCOME_QUARTER</option><option>INCOME_TAX_YEAR</option></select></label>
       <label>Deductor evidence ID <input name="deductor" type="number" min="1" required/></label>
       <label>Period start <input name="start" type="date" required/></label><button disabled={sending}>Open period</button>
     </form></details>}
-    {workflow&&<form key={workflow.path+workflow.title} onSubmit={e=>{e.preventDefault();void send(workflow.path,workflow.body(new FormData(e.currentTarget)),workflow.done)}}>
+    {capability?.preparation&&workflow&&<form key={workflow.path+workflow.title} onSubmit={e=>{e.preventDefault();void send(workflow.path,workflow.body(new FormData(e.currentTarget)),workflow.done)}}>
       <h2>{workflow.title}</h2>{workflow.funding?<label>Reviewed funding reference <input name="ref" required pattern="QA:RETURN_FUNDING_[A-Z0-9_-]+"/></label>:refs}
       <button disabled={sending}>Confirm</button><button type="button" onClick={()=>setWorkflow(undefined)}>Cancel</button>
     </form>}
@@ -139,7 +152,7 @@ export function WithholdingPage() {
   </>
 }
 
-interface Statement {balance:Row; deductions:Row[]; monthly:Row[]; financialYear:Row[]; holds:Row[]}
+interface Statement {balance:Row; deductions:Row[]; monthly:Row[]; financialYear:Row[]; holds:Row[]; preparation:boolean}
 export function StoreWithholdingPage() {
   const {storeId}=useParams()
   const {token}=useStoreOperatorAuth()
@@ -169,7 +182,7 @@ export function StoreWithholdingPage() {
     <p>INTERNAL PREPARATION ONLY — NOT A GOVERNMENT FILING</p>
     <p>Only this store’s statutory deductions, related credits and withheld settlement orders are shown. Platform commission is separate. No legal-participant consolidated statement is available.</p>
     {!current?<p>Loading own-store statement…</p>:current.error?<Feedback kind="error" message={current.error}/>:current.statement&&<>
-      <button onClick={()=>void download()}>Download own-store CSV</button>
+      {current.statement.preparation?<button onClick={()=>void download()}>Download own-store CSV</button>:<p role="status">{disabledMessage}</p>}
       {downloadError&&<Feedback kind="error" message={downloadError}/>}
       <h2>Balances</h2><RowTable rows={[current.statement.balance]}/>
       <h2>Posted deductions and corrections</h2><RowTable rows={current.statement.deductions}/>
