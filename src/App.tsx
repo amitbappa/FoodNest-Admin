@@ -1,3 +1,4 @@
+import { StoreWithholdingPage, WithholdingPage } from "./pages/WithholdingPage"
 import {BillingDocumentsPage} from './pages/BillingDocumentsPage'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthContext'
@@ -72,6 +73,7 @@ export function App() {
       <Route path="promotions" element={<PromotionsPage admin />} />
       <Route path="financial-settings" element={<FinancialSettingsPage />} />
       <Route path="settlements" element={<SettlementsPage />} />
+      <Route path="statutory-withholding" element={<WithholdingPage />} />
       <Route path="delivery-partners" element={<DeliveryPartnersPage />} />
       <Route path="rider-settlements" element={<DeliverySettlementsPage recipientType="RIDER" title="Rider Settlements" />} />
       <Route path="provider-settlements" element={<DeliverySettlementsPage recipientType="DELIVERY_PROVIDER" title="Delivery Provider Settlements" />} />
@@ -95,6 +97,7 @@ export function App() {
       <Route path="stores/:storeId/notifications" element={<StoreOperatorNotificationsPage />} />
       <Route path="stores/:storeId/promotions" element={<PromotionsPage />} />
       <Route path="stores/:storeId/settlements" element={<StoreOperatorSettlementsPage />} />
+      <Route path="stores/:storeId/statutory-withholding" element={<StoreWithholdingPage />} />
       <Route path="stores/:storeId/issues" element={<StoreOperatorIssuesPage />} />
       <Route path="stores/:storeId/availability" element={<StoreAvailabilityPage />} />
     </Route></Route>
