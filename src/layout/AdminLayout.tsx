@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthContext'
 import { adminNotificationsApi } from '../api/notificationsApi'
 import { useEffect } from 'react'
 
-const links = [['Dashboard', '/'], ['Stores', '/stores'], ['Seller Applications', '/seller-applications'], ['Delivery Partners', '/delivery-partners'], ['Promotions', '/promotions'], ['Financial Settings', '/financial-settings'], ['Seller Settlements', '/settlements'], ['Rider Settlements', '/rider-settlements'], ['Provider Settlements', '/provider-settlements'], ['Platform Revenue', '/platform-revenue'], ['Billing Documents', '/billing-documents'], ['Payment Reconciliation', '/payment-reconciliation'], ['Support / Issues', '/support'], ['Categories', '/categories'], ['Products', '/products'], ['Seller History', '/catalog-audit'], ['Orders', '/orders'], ['Riders', '/riders']]
+const links = [['Dashboard', '/'], ['Stores', '/stores'], ['Seller Applications', '/seller-applications'], ['Delivery Partners', '/delivery-partners'], ['Promotions', '/promotions'], ['Financial Settings', '/financial-settings'], ['Seller Settlements', '/settlements'], ['Statutory Withholding', '/statutory-withholding'], ['Rider Settlements', '/rider-settlements'], ['Provider Settlements', '/provider-settlements'], ['Platform Revenue', '/platform-revenue'], ['Billing Documents', '/billing-documents'], ['Payment Reconciliation', '/payment-reconciliation'], ['Support / Issues', '/support'], ['Categories', '/categories'], ['Products', '/products'], ['Seller History', '/catalog-audit'], ['Orders', '/orders'], ['Riders', '/riders']]
 
 export function AdminLayout() {
   const { session, logout } = useAuth()
