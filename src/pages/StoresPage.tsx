@@ -22,11 +22,11 @@ function StoreForm({ store, onClose, onSaved }: { store?: Store; onClose(): void
   const set = <K extends keyof StoreRequest>(key: K, value: StoreRequest[K]) => setForm((old) => ({ ...old, [key]: value }))
   const submit = async (event: React.FormEvent) => {
     event.preventDefault(); if (saving || !validImageUrl(form.imageUrl ?? '')) return
-    const parsed = parsePickupLocation(pickup)
+    const parsed = parsePickupLocation(store ? { address: '', latitude: '', longitude: '' } : pickup)
     if ('error' in parsed) { setError(parsed.error); return }
     setSaving(true); setError('')
     try {
-      if (store) await storesApi.update(store.id, { ...form, ...parsed.value })
+      if (store) await storesApi.update(store.id, form)
       else await storesApi.create({ ...form, ...parsed.value })
       onSaved(store ? 'Store updated.' : 'Store created.')
     }
@@ -45,7 +45,8 @@ function StoreForm({ store, onClose, onSaved }: { store?: Store; onClose(): void
       <div className="field full"><label htmlFor="store-description">Description</label><textarea id="store-description" maxLength={1000} value={form.description ?? ''} onChange={(e) => set('description', e.target.value)} /></div>
       <ImageField value={form.imageUrl ?? ''} onChange={(value) => set('imageUrl', value)} />
       <div className="field full"><h3>Pickup location</h3></div>
-      <PickupLocationFields value={pickup} onChange={setPickup} prefix="admin-store" />
+      {store ? <div className="field full"><p>Changes to an existing pickup point must use <Link to={`/stores/${store.id}#pickup-point`} onClick={onClose}>Pickup point approval</Link>.</p></div>
+        : <PickupLocationFields value={pickup} onChange={setPickup} prefix="admin-store" />}
       <label className="checkbox"><input type="checkbox" checked={form.active} onChange={(e) => set('active', e.target.checked)} /> Active</label>
       <label className="checkbox"><input type="checkbox" checked={form.acceptingOrders} onChange={(e) => set('acceptingOrders', e.target.checked)} /> Accepting orders</label>
     </div>{error && <Feedback message={error} kind="error" />}<div className="form-actions"><button type="button" className="secondary" onClick={onClose}>Cancel</button><button disabled={saving}>{saving ? 'Saving…' : 'Save Store'}</button></div>
@@ -71,7 +72,7 @@ export function StoresPage() {
       <select aria-label="Active status" value={params.get('active') ?? ''} onChange={(e) => patchParams({ active: e.target.value || undefined })}><option value="">Any active state</option><option value="true">Active</option><option value="false">Inactive</option></select>
       <select aria-label="Accepting orders" value={params.get('accepting') ?? ''} onChange={(e) => patchParams({ accepting: e.target.value || undefined })}><option value="">Any order state</option><option value="true">Accepting</option><option value="false">Paused</option></select>
     </form>
-    {loading ? <p>Loading stores…</p> : data?.content.length ? <div className="table-wrap"><table><thead><tr><th>Name</th><th>Code</th><th>Type / channel</th><th>State</th><th>Minimum</th><th>Fees</th><th>Prep</th><th>Actions</th></tr></thead><tbody>{data.content.map((store) => <tr key={store.id}><td>{store.name}</td><td><code>{store.code}</code></td><td>{labelEnum(store.type)}<small>{store.orderChannel}</small></td><td><StatusBadge active={store.active} /><StatusBadge active={store.acceptingOrders} on="Accepting" off="Paused" /></td><td>{money(store.minimumOrderAmount)}</td><td>{money(store.deliveryFee + store.handlingFee)}</td><td>{store.estimatedPreparationMinutes} min</td><td className="actions"><Link to={'/stores/' + store.id}>Manage Members</Link><button className="link-button" onClick={() => setEditing(store)}>Edit</button><Link to={`/categories?storeId=${store.id}`}>Categories</Link><Link to={`/products?storeId=${store.id}`}>Products</Link>{store.active && <button className="danger-link" onClick={() => void deactivate(store)}>Deactivate</button>}</td></tr>)}</tbody></table></div> : <div className="empty">No stores match these filters.</div>}
+    {loading ? <p>Loading stores…</p> : data?.content.length ? <div className="table-wrap"><table><thead><tr><th>Name</th><th>Code</th><th>Type / channel</th><th>State</th><th>Minimum</th><th>Fees</th><th>Prep</th><th>Actions</th></tr></thead><tbody>{data.content.map((store) => <tr key={store.id}><td>{store.name}</td><td><code>{store.code}</code></td><td>{labelEnum(store.type)}<small>{store.orderChannel}</small></td><td><StatusBadge active={store.active} /><StatusBadge active={store.acceptingOrders} on="Accepting" off="Paused" /></td><td>{money(store.minimumOrderAmount)}</td><td>{money(store.deliveryFee + store.handlingFee)}</td><td>{store.estimatedPreparationMinutes} min</td><td className="actions"><Link to={'/stores/' + store.id}>Manage Members</Link><Link to={`/stores/${store.id}#pickup-point`}>Pickup point</Link><button className="link-button" onClick={() => setEditing(store)}>Edit</button><Link to={`/categories?storeId=${store.id}`}>Categories</Link><Link to={`/products?storeId=${store.id}`}>Products</Link>{store.active && <button className="danger-link" onClick={() => void deactivate(store)}>Deactivate</button>}</td></tr>)}</tbody></table></div> : <div className="empty">No stores match these filters.</div>}
     {data && <Pagination page={data.number} totalPages={data.totalPages} onChange={(p) => patchParams({ page: String(p) })} />}
     {editing && <StoreForm store={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} onSaved={(text) => { setEditing(null); setMessage(text); load() }} />}
   </>

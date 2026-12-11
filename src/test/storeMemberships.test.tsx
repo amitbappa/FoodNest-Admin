@@ -24,6 +24,7 @@ vi.mock('../api/codApi', () => ({
   },
 }))
 vi.mock('../api/deliveryEconomicsApi', () => ({ deliveryEconomicsApi: { providers: async () => [] } }))
+vi.mock('../components/PickupPointPanel', () => ({ PickupPointPanel: () => null }))
 
 const store = { id: 7, code: 'FISH-7', name: 'Morning Fish Market', type: 'FISH_MARKET', orderChannel: 'MARKET', description: '', imageUrl: null, active: true, acceptingOrders: true, minimumOrderAmount: 0, deliveryFee: 0, handlingFee: 0, estimatedPreparationMinutes: 10, createdAt: '', updatedAt: '', currency: 'INR', operationalStatus: 'OPEN' } as const
 const membership = { id: 31, storeId: 7, userId: 18, userEmail: 'seller@example.com', userName: 'Seller Eighteen', role: 'STORE_MANAGER', createdAt: '2026-08-23T08:00:00', updatedAt: '2026-08-23T08:00:00' } as const

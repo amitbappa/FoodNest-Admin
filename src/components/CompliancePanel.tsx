@@ -2,7 +2,7 @@ import {CatalogTaxScopes} from './CatalogTaxScopes'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { complianceApi } from '../api/complianceApi'
-import type { Agreement, Business, Dossier, Submission, Subject } from '../api/complianceApi'
+import type { Agreement, Business, Dossier, PickupAuditPoint, Submission, Subject } from '../api/complianceApi'
 import { Feedback } from './Feedback'
 
 const types:Record<Subject,string[]>={
@@ -25,16 +25,20 @@ const choices:Record<string,string[]>={
  category:['REGULAR','COMPOSITION','UNREGISTERED','UNREGISTERED_GOODS_ENROLLED','UNRESOLVED'],
  licenceType:['REGISTRATION','STATE','CENTRAL'], regulatoryStatus:['ACTIVE','SUSPENDED','CANCELLED','SURRENDERED','UNRESOLVED'],
  foodBusiness:['true','false'], tradeLicenceRequired:['true','false','unresolved'],
+ restaurantPremisesTaxStatus:['NON_SPECIFIED','SPECIFIED','UNRESOLVED'],
  variantMode:['INHERIT_PRODUCT','INDIVIDUAL_REVIEW'], ownership:['EVIDENCE_ONLY'], kind:['FOOD','NON_FOOD'], supply:['GOODS','SERVICE'],
  packaging:['PACKAGED','UNPACKAGED','NOT_APPLICABLE'], restricted:['true','false'], processing:['FRESH','PROCESSED','OTHER','NOT_APPLICABLE'],
 }
 const msg=(e:unknown)=>e instanceof Error?e.message:'Compliance action could not be completed'
 const caption=(v:string)=>v.replace(/([A-Z])/g,' $1').replace(/^./,char=>char.toUpperCase())
 const askReason=()=>window.prompt('Mandatory review reason. Do not include private identifiers.')?.trim()
+const printPoint=(point:PickupAuditPoint)=>[point.label,point.latitude!=null&&point.longitude!=null
+  ? `${point.latitude}, ${point.longitude}`:null].filter(Boolean).join(' · ')||'Not configured'
 
-function ValidatedEvidenceForm({type,category,expected,existing,save,upload}:{type:Subject;category:string;expected:number;existing?:Dossier["evidence"];save:(r:Submission)=>Promise<void>;upload?:(f:File)=>Promise<{evidenceReference:string;evidenceSha256:string}>}) {
+function ValidatedEvidenceForm({type,category,expected,existing,save,upload,restaurant}:{type:Subject;category:string;expected:number;existing?:Dossier["evidence"];save:(r:Submission)=>Promise<void>;upload?:(f:File)=>Promise<{evidenceReference:string;evidenceSha256:string}>;restaurant?:boolean}) {
   const [busy,setBusy]=useState(false); const [error,setError]=useState('')
-  const keys=[...fields[category],...(type==='PRODUCT'&&category==='CLASSIFICATION'?['variantMode']:[]),...(category==='IDENTITY'?(type==='PLATFORM'?['customerCare','grievanceOfficer','grievanceContact']:['representative']):[])]
+  const prior = category === 'PREMISES' ? existing?.find(e=>e.category===category&&!e.jurisdiction)?.details : undefined
+  const keys=[...fields[category],...(category==='PREMISES'&&(restaurant||prior?.restaurantPremisesTaxStatus)?['restaurantPremisesTaxStatus']:[]),...(type==='PRODUCT'&&category==='CLASSIFICATION'?['variantMode']:[]),...(category==='IDENTITY'?(type==='PLATFORM'?['customerCare','grievanceOfficer','grievanceContact']:['representative']):[])]
   const submit=async(e:FormEvent<HTMLFormElement>)=>{
     e.preventDefault(); setError(''); setBusy(true)
     const form=e.currentTarget; const values=new FormData(form)
@@ -52,7 +56,7 @@ function ValidatedEvidenceForm({type,category,expected,existing,save,upload}:{ty
   return <form className="form-grid" onSubmit={e=>void submit(e)}>
     <p>Use a protected case reference and its SHA-256 digest. Do not enter full bank details. Optional local attachments are restricted to plain UTF-8 text for manual review.</p>
     {(['BUSINESS','PLATFORM'].includes(type)&&['GST','FSSAI','INCORPORATION'].includes(category))&&<label>Registration jurisdiction (state or territory, optional)<input name="jurisdiction" maxLength={100}/></label>}
-    {keys.map(k=><label key={k}>{caption(k)} {choices[k]?<select name={k} defaultValue=""><option value="">Select</option>{choices[k].map(v=><option key={v}>{v}</option>)}</select>:<input name={k} maxLength={500}/>}</label>)}
+    {keys.map(k=><label key={k}>{caption(k)} {choices[k]?<select name={k} defaultValue={prior?.[k]??''} required={k==='restaurantPremisesTaxStatus'}><option value="">Select</option>{choices[k].map(v=><option key={v}>{v}</option>)}</select>:<input name={k} defaultValue={prior?.[k]??''} maxLength={500}/>}</label>)}
     {upload&&<label>Optional protected attachment<input type="file" name="file" accept="application/pdf,image/jpeg,image/png,text/plain,.pdf,.jpg,.jpeg,.png,.txt"/></label>}
     <label>Protected case reference<input required={!upload} name="reference" placeholder="vault:case_reference" pattern="vault:[A-Za-z0-9_\-]{8,120}"/></label>
     <label>Evidence SHA-256<input required={!upload} name="digest" pattern="[0-9a-f]{64}"/></label>
@@ -64,15 +68,24 @@ function ValidatedEvidenceForm({type,category,expected,existing,save,upload}:{ty
   </form>
 }
 
-export function CompliancePanel({type,id,token,title='Commercial compliance'}:{type:Subject;id:number;token?:string;title?:string}) {
+export function CompliancePanel({type,id,token,title='Commercial compliance',restaurant,refreshKey,onChanged}:{type:Subject;id:number;token?:string;title?:string;restaurant?:boolean;refreshKey?:number;onChanged?:()=>void}) {
   const [open,setOpen]=useState(false); const [data,setData]=useState<Dossier>(); const [error,setError]=useState('')
   const [category,setCategory]=useState(types[type][0]); const [busy,setBusy]=useState(false)
   const load=useCallback(()=>complianceApi.view(type,id,token).then(setData),[type,id,token])
-  useEffect(()=>{if(open)void load().catch(e=>setError(msg(e)))},[open,load])
+  useEffect(()=>{if(open)void load().catch(e=>setError(msg(e)))},[open,load,refreshKey])
   const act=async(fn:()=>Promise<unknown>)=>{
     if(busy)return
     setBusy(true);setError('')
-    try{await fn();await load()}catch(e){setError(msg(e));await load().catch(()=>undefined)}finally{setBusy(false)}
+    try{await fn();await load();onChanged?.()}catch(e){setError(msg(e));await load().catch(()=>undefined)}finally{setBusy(false)}
+  }
+  const downloadEvidence=(reference:string)=>{
+    const root=token?'/api/seller/compliance':'/api/admin/compliance'
+    void fetch(`${root}/${type}/${id}/documents/${encodeURIComponent(reference)}`,
+      token?{headers:{Authorization:`Bearer ${token}`},credentials:'omit'}:{credentials:'include'})
+      .then(async res=>{if(!res.ok)throw new Error('Protected evidence is not accessible')
+        const url=URL.createObjectURL(await res.blob()); const a=document.createElement('a')
+        a.href=url;a.download='protected-evidence.'+({'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'}[res.headers.get('Content-Type')?.split(';')[0]??'']??'txt');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+      }).catch(err=>setError(msg(err)))
   }
   return <details className="section-card" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>{title}</summary>
@@ -87,15 +100,7 @@ export function CompliancePanel({type,id,token,title='Commercial compliance'}:{t
           e.beneficiary_review_phase==='SUPERSEDED'?'Superseded':e.status}</strong>
         <dl>{Object.entries(e.details).map(([k,v])=><div key={k}><dt>{caption(k)}</dt><dd>{v}</dd></div>)}
           <dt>Protected evidence</dt><dd>{e.evidence_reference}</dd><dt>SHA-256</dt><dd>{e.evidence_sha256}</dd>
-          {e.evidence_reference.startsWith('vault:local_')&&<dt><button type="button" onClick={()=>{
-            const root=token?'/api/seller/compliance':'/api/admin/compliance'
-            void fetch(`${root}/${type}/${id}/documents/${encodeURIComponent(e.evidence_reference)}`,
-              token?{headers:{Authorization:`Bearer ${token}`},credentials:'omit'}:{credentials:'include'})
-              .then(async res=>{if(!res.ok)throw new Error('Protected evidence is not accessible')
-                const url=URL.createObjectURL(await res.blob()); const a=document.createElement('a')
-                a.href=url;a.download='protected-evidence.'+({'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'}[res.headers.get('Content-Type')?.split(';')[0]??'']??'txt');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
-              }).catch(err=>setError(msg(err)))
-          }}>Download protected evidence</button></dt>}
+          {e.evidence_reference.startsWith('vault:local_')&&<dt><button type="button" onClick={()=>downloadEvidence(e.evidence_reference)}>Download protected evidence</button></dt>}
           {e.review_started_at&&<><dt>Review opened</dt><dd>{e.review_started_at} · reviewer #{e.review_started_by}</dd></>}
           {e.ownership_outcome&&<><dt>Bank ownership outcome</dt><dd>{e.ownership_outcome} · {e.ownership_verification_method}</dd></>}
           {e.review_reason&&<><dt>Review reason</dt><dd>{e.review_reason}</dd></>}</dl>
@@ -109,7 +114,7 @@ export function CompliancePanel({type,id,token,title='Commercial compliance'}:{t
       </li>)}</ul>
       {(token||type==='PLATFORM')&&<>
         <label>Evidence category <select value={category} onChange={e=>setCategory(e.target.value)}>{types[type].map(k=><option key={k}>{k}</option>)}</select></label>
-        <ValidatedEvidenceForm key={category} type={type} category={category} expected={data.evidence.find(e=>e.category===category&&!e.jurisdiction)?.revision??0} existing={data.evidence}
+        <ValidatedEvidenceForm key={category} type={type} category={category} restaurant={restaurant} expected={data.evidence.find(e=>e.category===category&&!e.jurisdiction)?.revision??0} existing={data.evidence}
           upload={file=>complianceApi.upload(type,id,file,token)} save={async r=>{try{await complianceApi.submit(type,id,category,r,token)}finally{await load().catch(()=>undefined)}}}/>
       </>}
       {!token&&(type==='STORE'||type==='PRODUCT'||type==='VARIANT')&&['APPROVED','REJECTED','SUSPENDED'].map(decision=>
@@ -131,7 +136,15 @@ export function CompliancePanel({type,id,token,title='Commercial compliance'}:{t
         </li>)}</ul>
       </section>}
       {type==='BUSINESS'&&!!data.acceptances?.length&&<p>Accepted agreements: {data.acceptances.map(a=>a.version).join(', ')}</p>}
-      <h3>Compliance audit history</h3><ul>{data.audit.map(r=><li key={r.id}>{r.action} · {r.old_state??'—'} → {r.new_state??'—'} · {r.reason} · actor #{r.actor_id} · {r.occurred_at}</li>)}</ul>
+      <h3>Compliance audit history</h3><ul>{data.audit.map(r=><li key={r.id}>{r.action} · {r.details
+        ? `${printPoint(r.details.previous)} → ${printPoint(r.details.approved)}`
+        : `${r.old_state??'—'} → ${r.new_state??'—'}`} · {r.reason} · actor #{r.actor_id} · {r.occurred_at}
+        {r.details&&<p>Premises revision {r.details.premisesRevision} · {r.details.premisesEvidenceReference}
+          {' · '}Supporting evidence {r.details.supportingEvidenceReference}
+          {' · '}SHA-256 {r.details.supportingEvidenceSha256}
+          {r.details.supportingEvidenceReference.startsWith('vault:local_')&&<button type="button"
+            onClick={()=>downloadEvidence(r.details!.supportingEvidenceReference)}>Download supporting evidence</button>}</p>}
+      </li>)}</ul>
     </>}
   </details>
 }
@@ -183,13 +196,13 @@ export function SyntheticAgreementSetup() {
   </details>
 }
 
-export function StoreOperatorCompliance({id,token}:{id:number;token:string}) {
+export function StoreOperatorCompliance({id,token,restaurant}:{id:number;token:string;restaurant?:boolean}) {
   const [open,setOpen]=useState(false);const [state,setState]=useState<Awaited<ReturnType<typeof complianceApi.staff>>>();const [error,setError]=useState('')
   useEffect(()=>{if(open)void complianceApi.staff(token,id).then(setState).catch(e=>setError(msg(e)))},[open,id,token])
   return <details className="section-card" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>Marketplace eligibility</summary>
     {error&&<Feedback kind="error" message={error}/>}
     {state&&<><p>{state.status} · {state.approvedAndCurrent?'Verification current':'Not approved for new sales'}</p>
-      {state.canSubmitRestrictedEvidence&&<CompliancePanel type="STORE" id={id} token={token} title="Submit premises evidence"/>}</>}
+      {state.canSubmitRestrictedEvidence&&<CompliancePanel type="STORE" id={id} token={token} restaurant={restaurant} title="Submit premises evidence"/>}</>}
   </details>
 }
