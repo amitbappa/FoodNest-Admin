@@ -36,7 +36,7 @@ describe('pickup coordinate validation', () => {
       .toEqual({ error: 'Latitude supports up to 20 decimal places.' })
   })
 
-  it('sends the exact values typed into the Admin Edit Store form', async () => {
+  it('sends the exact initial coordinates typed into the Admin Add Store form', async () => {
     const store = { id: 1, code: 'TEST-STORE', name: 'Test Store', type: 'RESTAURANT', orderChannel: 'FOOD',
       description: '', imageUrl: '', active: true, acceptingOrders: true, minimumOrderAmount: 0,
       deliveryFee: 0, freeDeliveryThreshold: null, handlingFee: 0, estimatedPreparationMinutes: 10,
@@ -45,19 +45,21 @@ describe('pickup coordinate validation', () => {
       const url = String(input)
       if (url.startsWith('/api/admin/stores?')) return json({ content: [store], number: 0, size: 20, totalElements: 1, totalPages: 1 })
       if (url.endsWith('/csrf')) return json({ headerName: 'X-CSRF-TOKEN', token: 'test-csrf' })
-      if (url === '/api/admin/stores/1' && init?.method === 'PUT') return json(store)
+      if (url === '/api/admin/stores' && init?.method === 'POST') return json(store)
       return json({ message: 'Unexpected request' })
     })
     render(<MemoryRouter><StoresPage /></MemoryRouter>)
     const user = userEvent.setup()
-    await user.click((await screen.findAllByRole('button', { name: 'Edit' }))[0])
+    await user.click(await screen.findByRole('button', { name: 'Add Store' }))
+    await user.type(screen.getByLabelText('Code *'), 'TEST-NEW')
+    await user.type(screen.getByLabelText('Name *'), 'New store')
     await user.type(screen.getByLabelText('Latitude'), latitude)
     await user.type(screen.getByLabelText('Longitude'), longitude)
     expect(screen.getByLabelText('Latitude')).toHaveValue(latitude)
     expect(screen.getByLabelText('Longitude')).toHaveValue(longitude)
     await user.click(screen.getByRole('button', { name: 'Save Store' }))
-    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url) === '/api/admin/stores/1' && init?.method === 'PUT')).toBe(true))
-    const sent = fetchMock.mock.calls.find(([url, init]) => String(url) === '/api/admin/stores/1' && init?.method === 'PUT')?.[1]
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url) === '/api/admin/stores' && init?.method === 'POST')).toBe(true))
+    const sent = fetchMock.mock.calls.find(([url, init]) => String(url) === '/api/admin/stores' && init?.method === 'POST')?.[1]
     expect(JSON.parse(String(sent?.body))).toMatchObject({ pickupLatitude: latitude, pickupLongitude: longitude })
     expect(String(sent?.body)).toContain(`"pickupLatitude":"${latitude}"`)
     expect(String(sent?.body)).toContain(`"pickupLongitude":"${longitude}"`)

@@ -15,9 +15,12 @@ export type Dossier = {
  catalogTax?: CatalogTax
   evidence: Evidence[]; approval: {status: string; version: number}; prerequisiteBlocker?: string | null
   beneficiaryReservationReview?: {id:number;store_id:number;status:string;amount:number;currency:string}[]
-  businessId?: number; audit: {id:number; action:string; actor_id:number; reason:string; occurred_at:string; old_state?:string; new_state?:string}[]
+  businessId?: number; audit: {id:number; action:string; actor_id:number; reason:string; occurred_at:string; old_state?:string; new_state?:string
+    details?: {previous: PickupAuditPoint; approved: PickupAuditPoint; premisesRevision: number
+      premisesEvidenceReference: string; supportingEvidenceReference: string; supportingEvidenceSha256: string} }[]
   acceptances?: {agreement_id:number; version:string; accepted_at:string}[]
 }
+export type PickupAuditPoint = { label: string | null; latitude: string | null; longitude: string | null }
 export type Agreement = { id?:number; version?:string; content_reference?:string;content_sha256?:string;synthetic?:boolean; content_text?:string }
 export type Business = {id:number;legal_name:string;status:string}
 export type Submission = {expectedRevision:number; jurisdiction?:string; details:Record<string,string>;evidenceReference:string;evidenceSha256:string;effectiveFrom:string; validUntil?:string;nextReview?:string}

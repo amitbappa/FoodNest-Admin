@@ -1,4 +1,5 @@
 import { CompliancePanel } from '../components/CompliancePanel'
+import { PickupPointPanel } from '../components/PickupPointPanel'
 import { CodSettings } from '../components/CodSettings'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -56,6 +57,8 @@ function MemberRow({ storeId, member, onChanged, onError }: { storeId: number; m
 export function StoreDetailPage() {
   const storeId = Number(useParams().storeId); const [store, setStore] = useState<Store | null>(null); const [members, setMembers] = useState<StoreMembership[]>([])
   const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [message, setMessage] = useState(''); const [adding, setAdding] = useState(false)
+  const [pickupRefresh, setPickupRefresh] = useState(0)
+  const refreshPickup = () => setPickupRefresh(value => value + 1)
   const load = useCallback(() => {
     if (!Number.isSafeInteger(storeId) || storeId <= 0) { setError('Store not found'); setLoading(false); return }
     setLoading(true); setError('')
@@ -70,7 +73,8 @@ export function StoreDetailPage() {
   const changed = (nextMessage: string) => { setMessage(nextMessage); setError(''); setAdding(false); load() }
   return <><div className="page-heading"><div><Link to="/stores">← Stores</Link><h1>{store?.name ?? 'Store details'}</h1><p>{store ? `${store.code} · ${labelEnum(store.type)} · ${store.currency ?? 'INR'}` : 'Manage Store membership.'}</p></div><div className="actions">{store&&<Link className="button-link" to={`/stores/${storeId}/availability`}>Business Hours</Link>}<button onClick={() => setAdding(true)} disabled={loading || !store}>Add Member</button></div></div>
     {message && <Feedback message={message} />}{error && <Feedback message={error} kind="error" />}
-    {store && <CompliancePanel type="STORE" id={storeId}/>}
+    {store && <PickupPointPanel key={storeId} storeId={storeId} refreshKey={pickupRefresh} onChanged={refreshPickup}/>}
+    {store && <CompliancePanel type="STORE" id={storeId} refreshKey={pickupRefresh} onChanged={refreshPickup}/>}
     {store && <CodSettings key={storeId} storeId={storeId} />}
     <section className="section-card"><div className="section-heading"><div><h2>Store Members</h2><p>Membership changes take effect immediately for existing Store Operator sessions.</p></div></div>
       {loading ? <p>Loading Store members…</p> : members.length ? <div className="table-wrap"><table><thead><tr><th>User ID</th><th>User</th><th>Role</th><th>Created</th><th>Actions</th></tr></thead><tbody>{members.map((member) => <MemberRow key={member.id} storeId={storeId} member={member} onChanged={changed} onError={setError} />)}</tbody></table></div> : <div className="empty">No active Store members.</div>}
