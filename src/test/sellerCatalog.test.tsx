@@ -311,6 +311,7 @@ describe('Seller catalog management frontend', () => {
     })
     render(<App />)
     await userEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    expect(screen.getByText(/Submit classification evidence for changes/)).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Save Product' }))
     await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/products/11') && init?.method === 'PUT')).toBe(true))
     const request = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith('/products/11') && init?.method === 'PUT')?.[1]

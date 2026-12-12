@@ -114,6 +114,7 @@ function ProductForm({ product, categories, currency, token, storeId, onClose, o
           <label className="field">Initial stock *<input required type="number" min="0" value={form.stock} onChange={event => setForm({ ...form, stock: Number(event.target.value) })} /></label>
         </>}
         <label className="field full">Description<textarea value={form.description ?? ''} onChange={event => setForm({ ...form, description: event.target.value || null })} /></label>
+        {product && <p className="field full">Use name and description for display. Submit classification evidence for changes to the item, ingredients, allergens, or required disclosures.</p>}
         <label className="field full">Image URL<input value={form.imageUrl ?? ''} onChange={event => setForm({ ...form, imageUrl: event.target.value || null })} /></label>
         <label className="checkbox"><input type="checkbox" checked={form.available} onChange={event => setForm({ ...form, available: event.target.checked })} /> Available</label>
         <label className="checkbox"><input type="checkbox" checked={form.customizable} onChange={event => {
