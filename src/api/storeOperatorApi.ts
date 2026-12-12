@@ -25,6 +25,9 @@ export const storeOperatorApi = {
   financialSettings: storeFinancialApi.get,
   updateFinancialSettings: storeFinancialApi.update,
   categories: (token: string, storeId: number) => bearerApiRequest<Category[]>(`/api/store-operator/stores/${storeId}/categories`, token),
+  createCategory: (token: string, storeId: number, name: string) => bearerApiRequest<Category>(
+    `/api/store-operator/stores/${storeId}/categories`, token,
+    { method: 'POST', body: JSON.stringify({ name, displayOrder: 0, active: true }) }),
   products: (token: string, storeId: number, page = 0, size = 100) => bearerApiRequest<StoreOperatorProductPage>(`/api/store-operator/stores/${storeId}/products${query({ page, size, sort: 'name' })}`, token),
   product: (token: string, storeId: number, productId: number) => bearerApiRequest<Product>(`/api/store-operator/stores/${storeId}/products/${productId}`, token),
   createProduct: (token: string, storeId: number, request: StoreOperatorProductCreate) => bearerApiRequest<Product>(`/api/store-operator/stores/${storeId}/products`, token, { method: 'POST', body: JSON.stringify(request) }),

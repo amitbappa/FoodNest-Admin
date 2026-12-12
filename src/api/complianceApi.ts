@@ -13,6 +13,7 @@ export type CatalogTax = {
 }
 export type Dossier = {
  catalogTax?: CatalogTax
+  commercialEligibility?: {eligible: boolean; blocker: string | null}
   evidence: Evidence[]; approval: {status: string; version: number}; prerequisiteBlocker?: string | null
   beneficiaryReservationReview?: {id:number;store_id:number;status:string;amount:number;currency:string}[]
   businessId?: number; audit: {id:number; action:string; actor_id:number; reason:string; occurred_at:string; old_state?:string; new_state?:string
@@ -23,11 +24,19 @@ export type Dossier = {
 export type PickupAuditPoint = { label: string | null; latitude: string | null; longitude: string | null }
 export type Agreement = { id?:number; version?:string; content_reference?:string;content_sha256?:string;synthetic?:boolean; content_text?:string }
 export type Business = {id:number;legal_name:string;status:string}
+export type CatalogScope = {
+  productId: number; evidenceId: number; name: string; productType: string
+  packaging: string; processing: string
+  manufacturer: string | null; dietaryDeclaration: string | null; consumerCare: string | null
+  ingredients: string | null; allergens: string; disclosures: string; pricingBasis: string
+}
 export type Submission = {expectedRevision:number; jurisdiction?:string; details:Record<string,string>;evidenceReference:string;evidenceSha256:string;effectiveFrom:string; validUntil?:string;nextReview?:string}
 
 const post=(body:object): RequestInit=>({method:'POST',body:JSON.stringify(body)})
 const address=(type:Subject,id:number)=>`${type}/${id}`
 export const complianceApi={
+  catalogScopes: (token: string, storeId: number) =>
+    bearerApiRequest<CatalogScope[]>(`/api/seller/compliance/stores/${storeId}/catalog-scopes`, token),
   view: (type:Subject,id:number,token?:string)=>token?
     bearerApiRequest<Dossier>(`/api/seller/compliance/${address(type,id)}`,token):
     apiRequest<Dossier>(`/api/admin/compliance/${address(type,id)}`),
