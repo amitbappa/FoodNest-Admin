@@ -53,13 +53,13 @@ function ProductForm({ product, categories, currency, token, storeId, onClose, o
     productType: product?.productType ?? 'GROCERY', imageUrl: product?.imageUrl ?? '',
     available: product?.available ?? true, customizable: product?.customizable ?? false,
   })
-  const [scopes, setScopes] = useState<CatalogScope[]>([])
+  const [scopes, setScopes] = useState<CatalogScope[]>()
   const [scopeError, setScopeError] = useState(false)
   const [selectedId, setSelectedId] = useState(0)
   const [confirmed, setConfirmed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const matching = scopes.filter(scope => scope.productType === form.productType && !form.customizable)
+  const matching = scopes?.filter(scope => scope.productType === form.productType && !form.customizable) ?? []
   const selected = matching.find(scope => scope.productId === selectedId)
 
   useEffect(() => {
@@ -126,6 +126,11 @@ function ProductForm({ product, categories, currency, token, storeId, onClose, o
             {matching.map(scope => <option key={scope.productId} value={scope.productId}>{scope.name}</option>)}
           </select>
         </label>}
+        {!product && scopes && !matching.length && <p className="field full">
+          {form.customizable ? 'Customizable products require individual review.'
+            : 'No reviewed classification is available for this product type.'}{' '}
+          Save the product, then submit its classification evidence.
+        </p>}
         {!product && scopeError && <p>Reviewed classifications could not be loaded. You can save the product for review.</p>}
         {selected && <div className="field full">
           <dl>

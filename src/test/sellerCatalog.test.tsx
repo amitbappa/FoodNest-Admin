@@ -188,6 +188,7 @@ describe('Seller catalog management frontend', () => {
       if (url === '/api/store-operator/stores') return json([managerStore])
       if (url.includes('/products?')) return json(page([]))
       if (url.endsWith('/categories')) return json([{ id: 4, storeId: 1, storeName: managerStore.name, orderChannel: 'MARKET', name: 'Fish', description: null, imageUrl: null, displayOrder: 1, active: true, createdAt: '', updatedAt: '' }])
+      if (url.endsWith('/catalog-scopes')) return json([])
       if (url.endsWith('/products') && init?.method === 'POST') return json(product, 201)
       return json({}, 404)
     })
@@ -199,6 +200,7 @@ describe('Seller catalog management frontend', () => {
     await userEvent.clear(screen.getByLabelText('Initial price (INR) *'))
     await userEvent.type(screen.getByLabelText('Initial price (INR) *'), '900')
     await userEvent.selectOptions(screen.getByLabelText('Product type *'), 'FISH')
+    expect(await screen.findByText(/No reviewed classification is available for this product type/)).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Save Product' }))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
@@ -210,6 +212,7 @@ describe('Seller catalog management frontend', () => {
     expect(body).toMatchObject({ name: 'Hilsa Fish', price: '900', categoryId: 4, productType: 'FISH', imageUrl: null })
     expect(body).not.toHaveProperty('storeId')
     expect(body).not.toHaveProperty('currency')
+    expect(body).not.toHaveProperty('classificationConfirmed')
   })
 
   it('requires confirmation of reviewed facts and shows effective eligibility separately', async () => {
@@ -235,6 +238,7 @@ describe('Seller catalog management frontend', () => {
         evidence: [], approval: { status: 'APPROVED', version: 1 }, audit: [],
         commercialEligibility: { eligible: false, blocker: 'Store food evidence is not current and verified' },
       })
+      if (url.endsWith('/products/11/variants')) return init?.method === 'POST' ? json({}, 201) : json([])
       if (url.endsWith('/products') && init?.method === 'POST') return json(produce, 201)
       return json({}, 404)
     })
@@ -263,6 +267,18 @@ describe('Seller catalog management frontend', () => {
     expect(JSON.parse(String(request?.body))).toMatchObject({
       classificationProductId: 12, classificationEvidenceId: 42, classificationConfirmed: true,
     })
+
+    await user.click(screen.getByRole('button', { name: 'Variants' }))
+    await user.click(screen.getByRole('button', { name: 'Add Variant' }))
+    await user.type(screen.getByLabelText('Label *'), 'One banana')
+    await user.type(screen.getByLabelText('SKU *'), 'BANANA-1')
+    await user.type(screen.getByLabelText('Price (INR) *'), '120')
+    await user.click(screen.getByRole('button', { name: 'Save Variant' }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/api/store-operator/stores/1/products/11/variants', expect.objectContaining({ method: 'POST' }),
+    ))
+    const variantRequest = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith('/variants') && init?.method === 'POST')?.[1]
+    expect(JSON.parse(String(variantRequest?.body))).toMatchObject({ quantityValue: '1', unitType: 'PIECE' })
   })
 
   it('keeps Store Staff catalog access read-only', async () => {
