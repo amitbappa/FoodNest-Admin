@@ -26,11 +26,12 @@ const choices:Record<string,string[]>={
  licenceType:['REGISTRATION','STATE','CENTRAL'], regulatoryStatus:['ACTIVE','SUSPENDED','CANCELLED','SURRENDERED','UNRESOLVED'],
  foodBusiness:['true','false'], tradeLicenceRequired:['true','false','unresolved'],
  restaurantPremisesTaxStatus:['NON_SPECIFIED','SPECIFIED','UNRESOLVED'],
+ catalogReuse:['true','false'],
  variantMode:['INHERIT_PRODUCT','INDIVIDUAL_REVIEW'], ownership:['EVIDENCE_ONLY'], kind:['FOOD','NON_FOOD'], supply:['GOODS','SERVICE'],
  packaging:['PACKAGED','UNPACKAGED','NOT_APPLICABLE'], restricted:['true','false'], processing:['FRESH','PROCESSED','OTHER','NOT_APPLICABLE'],
 }
 const msg=(e:unknown)=>e instanceof Error?e.message:'Compliance action could not be completed'
-const caption=(v:string)=>v.replace(/([A-Z])/g,' $1').replace(/^./,char=>char.toUpperCase())
+const caption=(v:string)=>v==='catalogReuse'?'Request reuse for matching items at this store':v.replace(/([A-Z])/g,' $1').replace(/^./,char=>char.toUpperCase())
 const askReason=()=>window.prompt('Mandatory review reason. Do not include private identifiers.')?.trim()
 const printPoint=(point:PickupAuditPoint)=>[point.label,point.latitude!=null&&point.longitude!=null
   ? `${point.latitude}, ${point.longitude}`:null].filter(Boolean).join(' · ')||'Not configured'
@@ -38,7 +39,7 @@ const printPoint=(point:PickupAuditPoint)=>[point.label,point.latitude!=null&&po
 function ValidatedEvidenceForm({type,category,expected,existing,save,upload,restaurant}:{type:Subject;category:string;expected:number;existing?:Dossier["evidence"];save:(r:Submission)=>Promise<void>;upload?:(f:File)=>Promise<{evidenceReference:string;evidenceSha256:string}>;restaurant?:boolean}) {
   const [busy,setBusy]=useState(false); const [error,setError]=useState('')
   const prior = category === 'PREMISES' ? existing?.find(e=>e.category===category&&!e.jurisdiction)?.details : undefined
-  const keys=[...fields[category],...(category==='PREMISES'&&(restaurant||prior?.restaurantPremisesTaxStatus)?['restaurantPremisesTaxStatus']:[]),...(type==='PRODUCT'&&category==='CLASSIFICATION'?['variantMode']:[]),...(category==='IDENTITY'?(type==='PLATFORM'?['customerCare','grievanceOfficer','grievanceContact']:['representative']):[])]
+  const keys=[...fields[category],...(category==='PREMISES'&&(restaurant||prior?.restaurantPremisesTaxStatus)?['restaurantPremisesTaxStatus']:[]),...(type==='PRODUCT'&&category==='CLASSIFICATION'?['variantMode','catalogReuse']:[]),...(category==='IDENTITY'?(type==='PLATFORM'?['customerCare','grievanceOfficer','grievanceContact']:['representative']):[])]
   const submit=async(e:FormEvent<HTMLFormElement>)=>{
     e.preventDefault(); setError(''); setBusy(true)
     const form=e.currentTarget; const values=new FormData(form)
@@ -92,7 +93,15 @@ export function CompliancePanel({type,id,token,title='Commercial compliance',res
     {error&&<Feedback kind="error" message={error}/>}
     {data&&<>
       {(type==='PRODUCT'||type==='VARIANT')&&<CatalogTaxScopes tax={data.catalogTax}/>}
-      {(type==='STORE'||type==='PRODUCT'||type==='VARIANT')&&<><p>Decision: {data.approval.status}</p>{data.prerequisiteBlocker&&<p role="status">{data.prerequisiteBlocker}</p>}</>}
+      {data.commercialEligibility && <p role="status">
+        <strong>{data.commercialEligibility.eligible ? 'Commercially eligible' : 'Review required'}</strong>
+        {data.commercialEligibility.blocker && <> · {data.commercialEligibility.blocker}</>}
+      </p>}
+      {token && data.commercialEligibility?.eligible===false && data.approval.status==='PENDING' &&
+        !data.evidence.length && <p>Submit the item’s classification evidence below for review.</p>}
+      {(type==='STORE'||(!token&&(type==='PRODUCT'||type==='VARIANT')))&&<><p>Decision: {data.approval.status}</p>
+        {data.prerequisiteBlocker && !data.commercialEligibility?.eligible && data.prerequisiteBlocker!==data.commercialEligibility?.blocker
+          && <p role="status">{data.prerequisiteBlocker}</p>}</>}
       <ul>{data.evidence.map(e=><li key={e.id}>
         <strong>{e.category}{e.jurisdiction?' · '+e.jurisdiction:''} · revision {e.revision} · {e.beneficiary_review_phase==='AWAITING_REVIEW'?'Bank information submitted · evidence received, awaiting review':
           e.beneficiary_review_phase==='IN_REVIEW'?'Bank evidence review in progress':
@@ -104,6 +113,8 @@ export function CompliancePanel({type,id,token,title='Commercial compliance',res
           {e.review_started_at&&<><dt>Review opened</dt><dd>{e.review_started_at} · reviewer #{e.review_started_by}</dd></>}
           {e.ownership_outcome&&<><dt>Bank ownership outcome</dt><dd>{e.ownership_outcome} · {e.ownership_verification_method}</dd></>}
           {e.review_reason&&<><dt>Review reason</dt><dd>{e.review_reason}</dd></>}</dl>
+        {!token && e.details.catalogReuse==='true' && e.status==='PENDING' &&
+          <p>Verify these facts for reuse by matching items at this store.</p>}
         {!token&&data.evidence.find(row=>row.category===e.category&&row.jurisdiction===e.jurisdiction)?.id===e.id&&
           (e.beneficiary_review_phase==='AWAITING_REVIEW'?['START_REVIEW']:e.status==='PENDING'?['VERIFIED','REJECTED']:e.status==='VERIFIED'?['INVALID']:[]).map(decision=>
             <button type="button" key={decision} disabled={busy} onClick={()=>{const why=askReason();if (!why) return
@@ -118,7 +129,7 @@ export function CompliancePanel({type,id,token,title='Commercial compliance',res
           upload={file=>complianceApi.upload(type,id,file,token)} save={async r=>{try{await complianceApi.submit(type,id,category,r,token)}finally{await load().catch(()=>undefined)}}}/>
       </>}
       {!token&&(type==='STORE'||type==='PRODUCT'||type==='VARIANT')&&['APPROVED','REJECTED','SUSPENDED'].map(decision=>
-        <button type="button" key={decision} disabled={busy||(decision==='APPROVED'&&!!data.prerequisiteBlocker)}
+        <button type="button" key={decision} disabled={busy||(decision==='APPROVED'&&(!!data.prerequisiteBlocker||data.commercialEligibility?.eligible))}
           onClick={()=>{const why=askReason(); if(why)void act(()=>complianceApi.decision(type,id,data.approval.version,decision,why))}}>
           {decision==='APPROVED'?'Approve / reinstate trading':decision==='SUSPENDED'?'Suspend new sales':'Reject trading'}
         </button>)}

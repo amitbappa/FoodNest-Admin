@@ -212,6 +212,59 @@ describe('Seller catalog management frontend', () => {
     expect(body).not.toHaveProperty('currency')
   })
 
+  it('requires confirmation of reviewed facts and shows effective eligibility separately', async () => {
+    window.history.replaceState({}, '', '/store-operator/stores/1/catalog')
+    const produce = { ...product, name: 'Fresh banana', productType: 'FRUIT' }
+    let categoryCreated = false
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input)
+      if (url === '/api/admin/session/me') return json({}, 401)
+      if (url === '/api/store-operator/stores') return json([managerStore])
+      if (url.includes('/products?')) return json(page([produce]))
+      if (url.endsWith('/categories') && init?.method === 'POST') {
+        categoryCreated = true
+        return json({ id: 4, name: 'Seasonal', active: true }, 201)
+      }
+      if (url.endsWith('/categories')) return json(categoryCreated ? [{ id: 4, name: 'Seasonal', active: true }] : [])
+      if (url === '/api/seller/compliance/stores/1/catalog-scopes') return json([{
+        productId: 12, evidenceId: 42, name: 'Reviewed banana', productType: 'FRUIT',
+        packaging: 'UNPACKAGED', processing: 'FRESH', ingredients: 'Banana',
+        allergens: 'Reviewed disclosure', disclosures: 'Whole fruit', pricingBasis: 'EXCLUSIVE',
+      }])
+      if (url === '/api/seller/compliance/PRODUCT/11') return json({
+        evidence: [], approval: { status: 'APPROVED', version: 1 }, audit: [],
+        commercialEligibility: { eligible: false, blocker: 'Store food evidence is not current and verified' },
+      })
+      if (url.endsWith('/products') && init?.method === 'POST') return json(produce, 201)
+      return json({}, 404)
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByText('Commercial eligibility'))
+    expect(await screen.findByText('Review required')).toBeVisible()
+    expect(screen.getByText(/store food evidence is not current/i)).toBeVisible()
+    expect(screen.getByText('Available')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Add Product' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Add Category' }))
+    await user.type(screen.getByLabelText('Category name'), 'Seasonal')
+    await user.click(screen.getByRole('button', { name: 'Save Category' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add Product' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Add Product' }))
+    await user.type(screen.getByLabelText('Name *'), 'Fresh banana')
+    await user.type(screen.getByLabelText('Initial price (INR) *'), '120')
+    await user.selectOptions(screen.getByLabelText('Product type *'), 'FRUIT')
+    await user.selectOptions(await screen.findByLabelText('Reviewed classification'), '12')
+    expect(screen.getByText('Whole fruit')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Save Product' })).toBeDisabled()
+    await user.click(screen.getByRole('checkbox', { name: /I confirm this item/ }))
+    await user.click(screen.getByRole('button', { name: 'Save Product' }))
+    expect(await screen.findByText('Product created and commercially eligible.')).toBeVisible()
+    const request = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith('/products') && init?.method === 'POST')?.[1]
+    expect(JSON.parse(String(request?.body))).toMatchObject({
+      classificationProductId: 12, classificationEvidenceId: 42, classificationConfirmed: true,
+    })
+  })
+
   it('keeps Store Staff catalog access read-only', async () => {
     window.history.replaceState({}, '', '/store-operator/stores/1/daily-update')
     const staffStore = { ...managerStore, role: 'STORE_STAFF' }
