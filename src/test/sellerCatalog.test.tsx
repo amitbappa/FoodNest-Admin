@@ -188,6 +188,7 @@ describe('Seller catalog management frontend', () => {
       if (url === '/api/store-operator/stores') return json([managerStore])
       if (url.includes('/products?')) return json(page([]))
       if (url.endsWith('/categories')) return json([{ id: 4, storeId: 1, storeName: managerStore.name, orderChannel: 'MARKET', name: 'Fish', description: null, imageUrl: null, displayOrder: 1, active: true, createdAt: '', updatedAt: '' }])
+      if (url.endsWith('/catalog-scopes')) return json([])
       if (url.endsWith('/products') && init?.method === 'POST') return json(product, 201)
       return json({}, 404)
     })
@@ -199,6 +200,7 @@ describe('Seller catalog management frontend', () => {
     await userEvent.clear(screen.getByLabelText('Initial price (INR) *'))
     await userEvent.type(screen.getByLabelText('Initial price (INR) *'), '900')
     await userEvent.selectOptions(screen.getByLabelText('Product type *'), 'FISH')
+    expect(await screen.findByText(/No reviewed classification is available for this product type/)).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Save Product' }))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
@@ -210,6 +212,73 @@ describe('Seller catalog management frontend', () => {
     expect(body).toMatchObject({ name: 'Hilsa Fish', price: '900', categoryId: 4, productType: 'FISH', imageUrl: null })
     expect(body).not.toHaveProperty('storeId')
     expect(body).not.toHaveProperty('currency')
+    expect(body).not.toHaveProperty('classificationConfirmed')
+  })
+
+  it('requires confirmation of reviewed facts and shows effective eligibility separately', async () => {
+    window.history.replaceState({}, '', '/store-operator/stores/1/catalog')
+    const produce = { ...product, name: 'Fresh banana', productType: 'FRUIT' }
+    let categoryCreated = false
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input)
+      if (url === '/api/admin/session/me') return json({}, 401)
+      if (url === '/api/store-operator/stores') return json([managerStore])
+      if (url.includes('/products?')) return json(page([produce]))
+      if (url.endsWith('/categories') && init?.method === 'POST') {
+        categoryCreated = true
+        return json({ id: 4, name: 'Seasonal', active: true }, 201)
+      }
+      if (url.endsWith('/categories')) return json(categoryCreated ? [{ id: 4, name: 'Seasonal', active: true }] : [])
+      if (url === '/api/seller/compliance/stores/1/catalog-scopes') return json([{
+        productId: 12, evidenceId: 42, name: 'Reviewed banana', productType: 'FRUIT',
+        packaging: 'UNPACKAGED', processing: 'FRESH', ingredients: 'Banana',
+        allergens: 'Reviewed disclosure', disclosures: 'Whole fruit', pricingBasis: 'EXCLUSIVE',
+      }])
+      if (url === '/api/seller/compliance/PRODUCT/11') return json({
+        evidence: [], approval: { status: 'APPROVED', version: 1 }, audit: [],
+        commercialEligibility: { eligible: false, blocker: 'Store food evidence is not current and verified' },
+      })
+      if (url.endsWith('/products/11/variants')) return init?.method === 'POST' ? json({}, 201) : json([])
+      if (url.endsWith('/products') && init?.method === 'POST') return json(produce, 201)
+      return json({}, 404)
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByText('Commercial eligibility'))
+    expect(await screen.findByText('Review required')).toBeVisible()
+    expect(screen.getByText(/store food evidence is not current/i)).toBeVisible()
+    expect(screen.getByText('Available')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Add Product' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Add Category' }))
+    await user.type(screen.getByLabelText('Category name'), 'Seasonal')
+    await user.click(screen.getByRole('button', { name: 'Save Category' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add Product' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Add Product' }))
+    await user.type(screen.getByLabelText('Name *'), 'Fresh banana')
+    await user.type(screen.getByLabelText('Initial price (INR) *'), '120')
+    await user.selectOptions(screen.getByLabelText('Product type *'), 'FRUIT')
+    await user.selectOptions(await screen.findByLabelText('Reviewed classification'), '12')
+    expect(screen.getByText('Whole fruit')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Save Product' })).toBeDisabled()
+    await user.click(screen.getByRole('checkbox', { name: /I confirm this item/ }))
+    await user.click(screen.getByRole('button', { name: 'Save Product' }))
+    expect(await screen.findByText('Product created and commercially eligible.')).toBeVisible()
+    const request = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith('/products') && init?.method === 'POST')?.[1]
+    expect(JSON.parse(String(request?.body))).toMatchObject({
+      classificationProductId: 12, classificationEvidenceId: 42, classificationConfirmed: true,
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Variants' }))
+    await user.click(screen.getByRole('button', { name: 'Add Variant' }))
+    await user.type(screen.getByLabelText('Label *'), 'One banana')
+    await user.type(screen.getByLabelText('SKU *'), 'BANANA-1')
+    await user.type(screen.getByLabelText('Price (INR) *'), '120')
+    await user.click(screen.getByRole('button', { name: 'Save Variant' }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/api/store-operator/stores/1/products/11/variants', expect.objectContaining({ method: 'POST' }),
+    ))
+    const variantRequest = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith('/variants') && init?.method === 'POST')?.[1]
+    expect(JSON.parse(String(variantRequest?.body))).toMatchObject({ quantityValue: '1', unitType: 'PIECE' })
   })
 
   it('keeps Store Staff catalog access read-only', async () => {
@@ -258,6 +327,7 @@ describe('Seller catalog management frontend', () => {
     })
     render(<App />)
     await userEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    expect(screen.getByText(/Submit classification evidence for changes/)).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Save Product' }))
     await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/products/11') && init?.method === 'PUT')).toBe(true))
     const request = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith('/products/11') && init?.method === 'PUT')?.[1]

@@ -24,9 +24,13 @@ export interface StoreOperatorProductCreate {
   name: string; description: string | null; price: string; stock: number
   categoryId: number; productType: ProductType; imageUrl: string | null
   available: boolean; customizable: boolean
+  classificationProductId?: number
+  classificationEvidenceId?: number
+  classificationConfirmed?: boolean
 }
 
-export type StoreOperatorProductUpdate = Omit<StoreOperatorProductCreate, 'price' | 'stock'>
+export type StoreOperatorProductUpdate = Omit<StoreOperatorProductCreate,
+  'price' | 'stock' | 'classificationProductId' | 'classificationEvidenceId' | 'classificationConfirmed'>
 
 export interface StoreOperatorVariantRequest {
   name: string; sku: string; quantityValue: string; unitType: UnitType; price: string
