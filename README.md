@@ -8,14 +8,13 @@ Internal operations console foundation for FoodNest. This is not a customer orde
 - npm
 - Order Backend running locally with an ADMIN provisioned through the backend's one-shot operational bootstrap
 
-Copy `.env.example` to an ignored `.env.local` only if the backend is not at `http://localhost:8080`. Then run:
+Follow **Git pull → Open project → Build → Run → Test**. [Shared development standard](https://github.com/amitbappa/Order-Backend/blob/master/docs/project/DEVELOPMENT_WORKFLOW.md)
 
-```text
-npm install
-npm run dev
-```
-
-Vite proxies `/api` to the local backend, keeping browser requests same-origin and avoiding wildcard CORS.
+1. Update the canonical FoodNest-Admin checkout. Use a fast-forward-only pull on a clean baseline branch.
+2. Open the project root. To select an approved Backend other than the local default, copy `.env.example` to ignored `.env.local` and set `VITE_API_PROXY_TARGET`.
+3. Run `npm ci` and `npm run build` for the standard web bundle.
+4. Run `npm run dev` and open the Vite address for local testing. The existing `/api` proxy keeps browser requests same-origin and preserves the private Admin access boundary.
+5. Run `npm test` and `npm run lint`, and exercise the affected roles against the approved local Backend.
 
 ## Authentication boundary
 
